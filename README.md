@@ -7,6 +7,7 @@
 ![Graphics](https://img.shields.io/badge/Graphics-Direct3D%2012-blueviolet)
 ![Audio](https://img.shields.io/badge/Audio-WASAPI%20%2B%20Procedural%20SFX-teal)
 ![Tests](https://img.shields.io/badge/CTest-14%2F14%20Passing-brightgreen)
+![License](https://img.shields.io/badge/License-MIT-green)
 
 ---
 
@@ -115,4 +116,4 @@ cargo run -p matrix_editor
 
 ## License
 
-See repository settings / license notices for usage terms.
+Licensed under the [MIT License](LICENSE).
