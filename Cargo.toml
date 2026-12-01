@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = [
+    "rust/matrix_ffi",
+    "rust/matrix_serializer",
+    "rust/matrix_project",
+    "rust/matrix_assets",
+    "rust/matrix_build",
+    "rust/matrix_cli",
+    "rust/matrix_editor",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"

@@ -1,0 +1,9 @@
+[package]
+name = "matrix_assets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Content-addressed asset identity and dependency graph foundation"
+
+[dependencies]
+matrix_project = { path = "../matrix_project" }

@@ -1,0 +1,128 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(CREST
+    VERSION 0.1.0
+    DESCRIPTION "CREST Game Engine - Complete 2D/3D Engine (powered by Matrix Core & 2D/3D Runtime)"
+    LANGUAGES C CXX
+)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+option(MATRIX_BUILD_TESTS "Build Matrix Engine C++ unit and integration tests" ON)
+option(MATRIX_BUILD_EXAMPLES "Build Matrix Engine sample applications" ON)
+option(MATRIX_BUILD_BENCHMARKS "Build Matrix Engine performance benchmarks" ON)
+option(MATRIX_ENABLE_NETWORKING "Build optional Matrix networking module" ON)
+option(MATRIX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors for owned targets" ON)
+option(MATRIX_ENABLE_ASAN "Enable AddressSanitizer when supported" OFF)
+option(MATRIX_ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer when supported" OFF)
+
+# Keep DLLs and executables in predictable per-config output folders
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+
+# Internal warning & compile-options interface target (never leaks to third_party)
+add_library(matrix_build_options INTERFACE)
+target_compile_features(matrix_build_options INTERFACE cxx_std_20)
+
+if(MSVC)
+    target_compile_options(matrix_build_options INTERFACE
+        /W4
+        /permissive-
+        /EHsc
+        /Zc:__cplusplus
+        /utf-8
+    )
+    if(MATRIX_WARNINGS_AS_ERRORS)
+        target_compile_options(matrix_build_options INTERFACE /WX)
+    endif()
+    target_compile_definitions(matrix_build_options INTERFACE
+        WIN32_LEAN_AND_MEAN
+        NOMINMAX
+        UNICODE
+        _UNICODE
+    )
+    if(MATRIX_ENABLE_ASAN)
+        target_compile_options(matrix_build_options INTERFACE /fsanitize=address)
+    endif()
+else()
+    target_compile_options(matrix_build_options INTERFACE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wconversion
+        -Wsign-conversion
+    )
+    if(MATRIX_WARNINGS_AS_ERRORS)
+        target_compile_options(matrix_build_options INTERFACE -Werror)
+    endif()
+    if(MATRIX_ENABLE_ASAN)
+        target_compile_options(matrix_build_options INTERFACE -fsanitize=address -fno-omit-frame-pointer)
+        target_link_options(matrix_build_options INTERFACE -fsanitize=address)
+    endif()
+    if(MATRIX_ENABLE_UBSAN)
+        target_compile_options(matrix_build_options INTERFACE -fsanitize=undefined -fno-omit-frame-pointer)
+        target_link_options(matrix_build_options INTERFACE -fsanitize=undefined)
+    endif()
+endif()
+
+# Subsystems (strict acyclic DAG)
+add_subdirectory(engine/core)
+add_subdirectory(engine/memory)
+add_subdirectory(engine/jobs)
+add_subdirectory(engine/input)
+add_subdirectory(engine/platform)
+add_subdirectory(engine/renderer)
+add_subdirectory(engine/renderer2d)
+add_subdirectory(engine/renderer3d)
+add_subdirectory(engine/ecs)
+add_subdirectory(engine/scene)
+add_subdirectory(engine/physics2d)
+add_subdirectory(engine/physics3d)
+add_subdirectory(engine/audio)
+add_subdirectory(engine/sound)
+add_subdirectory(engine/animation)
+add_subdirectory(engine/tilemap)
+add_subdirectory(engine/particles)
+add_subdirectory(engine/ui)
+add_subdirectory(engine/scripting)
+add_subdirectory(engine/navigation)
+add_subdirectory(engine/profiling)
+add_subdirectory(engine/plugins)
+if(MATRIX_ENABLE_NETWORKING)
+    add_subdirectory(engine/networking)
+endif()
+add_subdirectory(engine/capi)
+add_subdirectory(engine/player)
+
+# Convenience interface target for C++ applications linking the engine runtime
+add_library(matrix_engine INTERFACE)
+add_library(Matrix::Engine ALIAS matrix_engine)
+target_link_libraries(matrix_engine INTERFACE
+    matrix_core
+    matrix_input
+    matrix_platform
+)
+
+if(MATRIX_BUILD_EXAMPLES)
+    add_subdirectory(examples/basic_window)
+    add_subdirectory(examples/pong)
+    add_subdirectory(examples/platformer)
+    add_subdirectory(examples/physics_sandbox)
+    add_subdirectory(examples/ui_showcase)
+    add_subdirectory(examples/procedural_world)
+    add_subdirectory(examples/mortal2d)
+endif()
+
+if(MATRIX_BUILD_BENCHMARKS)
+    add_subdirectory(benchmarks)
+endif()
+
+if(MATRIX_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

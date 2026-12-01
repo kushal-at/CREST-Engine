@@ -1,0 +1,9 @@
+[package]
+name = "matrix_project"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Matrix Engine project manifest (.matrixproject) and path security validation"
+
+[dependencies]
+matrix_serializer = { path = "../matrix_serializer" }

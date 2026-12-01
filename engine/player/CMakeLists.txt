@@ -1,0 +1,21 @@
+add_executable(matrix_player
+    main.cpp
+)
+
+target_link_libraries(matrix_player
+    PRIVATE
+        matrix_core
+        matrix_platform
+        matrix_input
+        matrix_renderer
+        matrix_renderer2d
+        matrix_renderer3d
+        matrix_ecs
+        matrix_scene
+        matrix_physics2d
+        matrix_physics3d
+        matrix_audio
+        matrix_sound
+        matrix_tilemap
+        matrix_build_options
+)

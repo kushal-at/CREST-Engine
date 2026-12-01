@@ -1,0 +1,18 @@
+[package]
+name = "matrix_editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Matrix Editor - Native Rust desktop editor connected to Matrix Engine C++ runtime"
+
+[[bin]]
+name = "matrix_editor"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.37"
+egui = "0.37"
+matrix_assets = { path = "../matrix_assets" }
+matrix_build = { path = "../matrix_build" }
+matrix_ffi = { path = "../matrix_ffi" }
+matrix_project = { path = "../matrix_project" }

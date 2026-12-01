@@ -1,0 +1,11 @@
+[package]
+name = "matrix_build"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Build orchestration and workspace verification helpers"
+
+[dependencies]
+matrix_assets = { path = "../matrix_assets" }
+matrix_ffi = { path = "../matrix_ffi" }
+matrix_project = { path = "../matrix_project" }
