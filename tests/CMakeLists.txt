@@ -49,6 +49,11 @@ target_include_directories(matrix_unit_animation_tilemap PRIVATE "${CMAKE_CURREN
 target_link_libraries(matrix_unit_animation_tilemap PRIVATE Matrix::Engine Matrix::Animation Matrix::Tilemap matrix_build_options)
 add_test(NAME unit_animation_tilemap COMMAND matrix_unit_animation_tilemap)
 
+add_executable(matrix_unit_frostcrest unit/test_frostcrest.cpp)
+target_include_directories(matrix_unit_frostcrest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(matrix_unit_frostcrest PRIVATE Matrix::Engine Matrix::FrostCrest matrix_build_options)
+add_test(NAME unit_frostcrest COMMAND matrix_unit_frostcrest)
+
 add_executable(matrix_unit_phase7_8 unit/test_phase7_8_systems.cpp)
 target_include_directories(matrix_unit_phase7_8 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(matrix_unit_phase7_8 PRIVATE

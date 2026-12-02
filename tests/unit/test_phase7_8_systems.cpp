@@ -254,6 +254,268 @@ MATRIX_TEST(networking_duplicate_suppression_and_retry_expiration) {
     (void)encoded;
 }
 
+MATRIX_TEST(math2d_and_text_measurement) {
+    const float rad90 = Matrix::Math::degToRad(90.0f);
+    MATRIX_EXPECT_TRUE(std::abs(rad90 - Matrix::Math::kPi * 0.5f) < 1e-4f);
+    MATRIX_EXPECT_TRUE(std::abs(Matrix::Math::radToDeg(rad90) - 90.0f) < 1e-3f);
+    MATRIX_EXPECT_TRUE(std::abs(Matrix::Math::lerp(10.0f, 30.0f, 0.25f) - 15.0f) < 1e-4f);
+    MATRIX_EXPECT_TRUE(std::abs(Matrix::Math::inverseLerp(10.0f, 30.0f, 15.0f) - 0.25f) < 1e-4f);
+
+    // Frame-rate independent damp: 1 step of 0.1s vs 10 steps of 0.01s must match closely
+    const float single = Matrix::Math::damp(100.0f, 0.0f, 8.0f, 0.1f);
+    float stepped = 100.0f;
+    for (int i = 0; i < 10; ++i) {
+        stepped = Matrix::Math::damp(stepped, 0.0f, 8.0f, 0.01f);
+    }
+    MATRIX_EXPECT_TRUE(std::abs(single - stepped) < 1e-3f);
+
+    // Shortest signed angle difference across pi wraparound
+    const float diff = Matrix::Math::angleDiff(3.0f, -3.0f);
+    MATRIX_EXPECT_TRUE(std::abs(diff - (Matrix::Math::kTwoPi - 6.0f)) < 1e-3f);
+
+    Matrix::Vec2 v{3.0f, 4.0f};
+    MATRIX_EXPECT_TRUE(std::abs(v.length() - 5.0f) < 1e-4f);
+    v += Matrix::Vec2{3.0f, 4.0f};
+    MATRIX_EXPECT_TRUE(std::abs(v.clampLength(5.0f).length() - 5.0f) < 1e-4f);
+
+    const Matrix::RectF r{10.0f, 20.0f, 100.0f, 50.0f};
+    MATRIX_EXPECT_TRUE(r.contains(Matrix::Vec2{50.0f, 40.0f}));
+    MATRIX_EXPECT_TRUE(!r.contains(Matrix::Vec2{5.0f, 40.0f}));
+    MATRIX_EXPECT_TRUE(r.intersects({90.0f, 60.0f, 40.0f, 40.0f}));
+
+    MATRIX_EXPECT_EQ(Matrix::Renderer2D::measureText("", 2.0f).x, 0.0f);
+    const Matrix::Vec2 hello = Matrix::Renderer2D::measureText("HELLO", 2.0f);
+    MATRIX_EXPECT_TRUE(std::abs(hello.x - 58.0f) < 1e-3f);
+    MATRIX_EXPECT_TRUE(std::abs(hello.y - 14.0f) < 1e-3f);
+    const Matrix::Vec2 multiline = Matrix::Renderer2D::measureText("AB\nCDE", 1.0f);
+    MATRIX_EXPECT_TRUE(std::abs(multiline.x - 17.0f) < 1e-3f);
+    MATRIX_EXPECT_TRUE(std::abs(multiline.y - 16.0f) < 1e-3f);
+}
+
+MATRIX_TEST(ui_canvas_stacks_anchors_and_immediate_ui) {
+    Matrix::UI::UICanvas ui;
+    ui.setCoordinateSpace(Matrix::UI::CoordinateSpace::ScreenTopLeft);
+
+    const auto topRight = ui.addPanel({20.0f, 10.0f, 120.0f, 40.0f}, Matrix::UI::Anchor::TopRight);
+    const auto vstack = ui.addVStack({20.0f, 20.0f, 220.0f, 200.0f},
+                                     10.0f,
+                                     Matrix::UI::UIEdgeInsets::all(10.0f),
+                                     Matrix::UI::Anchor::TopLeft);
+    bool btnFired = false;
+    const auto btn = ui.addButton("OK", {0.0f, 0.0f, 0.0f, 36.0f}, [&]() { btnFired = true; },
+                                  Matrix::UI::Anchor::TopLeft, vstack);
+    float sliderVal = 0.0f;
+    const auto sld = ui.addSlider({0.0f, 0.0f, 0.0f, 24.0f}, 0.2f,
+                                  [&](float v) { sliderVal = v; },
+                                  Matrix::UI::Anchor::TopLeft, vstack);
+
+    ui.layout(1280, 720);
+    const auto* trWidget = ui.findWidget(topRight);
+    const auto* btnWidget = ui.findWidget(btn);
+    const auto* sldWidget = ui.findWidget(sld);
+    MATRIX_EXPECT_TRUE(trWidget != nullptr && btnWidget != nullptr && sldWidget != nullptr);
+    MATRIX_EXPECT_TRUE(std::abs(trWidget->resolvedRect.x - 1140.0f) < 1e-2f);
+    MATRIX_EXPECT_TRUE(std::abs(btnWidget->resolvedRect.x - 30.0f) < 1e-2f);
+    MATRIX_EXPECT_TRUE(std::abs(btnWidget->resolvedRect.y - 30.0f) < 1e-2f);
+    MATRIX_EXPECT_TRUE(std::abs(btnWidget->resolvedRect.width - 200.0f) < 1e-2f);
+    MATRIX_EXPECT_TRUE(std::abs(sldWidget->resolvedRect.y - 76.0f) < 1e-2f);
+
+    auto sendMouse = [](Matrix::InputSystem& inp, float x, float y, bool leftDown, bool wasDown) {
+        inp.beginFrame();
+        Matrix::PlatformEvent mv{};
+        mv.type = Matrix::PlatformEventType::MouseMoved;
+        mv.data.mouseMove.x = x;
+        mv.data.mouseMove.y = y;
+        inp.processEvent(mv);
+        if (leftDown != wasDown) {
+            Matrix::PlatformEvent btn{};
+            btn.type = leftDown ? Matrix::PlatformEventType::MouseButtonDown : Matrix::PlatformEventType::MouseButtonUp;
+            btn.data.mouseButton.button = Matrix::MouseButton::Left;
+            btn.data.mouseButton.x = x;
+            btn.data.mouseButton.y = y;
+            inp.processEvent(btn);
+        }
+    };
+
+    Matrix::InputSystem input;
+    sendMouse(input, 60.0f, 45.0f, true, false);
+    ui.processInput(input, 1280, 720);
+    MATRIX_EXPECT_TRUE(btnFired);
+
+    // Release mouse, then press on slider and drag outside vertical slider bounds
+    sendMouse(input, 60.0f, 45.0f, false, true);
+    ui.processInput(input, 1280, 720);
+
+    sendMouse(input, 130.0f, 88.0f, true, false);
+    ui.processInput(input, 1280, 720);
+
+    sendMouse(input, 230.0f, 300.0f, true, true);
+    ui.processInput(input, 1280, 720);
+    MATRIX_EXPECT_TRUE(std::abs(sliderVal - 1.0f) < 1e-2f);
+
+    // ImmediateUI stack + toggle + slider
+    auto dev = Matrix::RHI::createRHIDevice({Matrix::RHI::BackendKind::Null}).value();
+    Matrix::Renderer2D dummyR2d(*dev);
+    MATRIX_EXPECT_TRUE(dummyR2d.initialize().isOk());
+    Matrix::UI::ImmediateUI imm;
+    bool tog = false;
+    float sens = 0.5f;
+
+    sendMouse(input, 100.0f, 80.0f, false, true);
+    sendMouse(input, 100.0f, 80.0f, true, false);
+    dummyR2d.beginScene(Matrix::Camera2D{});
+    imm.beginFrame(input, 1280, 720, Matrix::UI::CoordinateSpace::ScreenTopLeft);
+    imm.pushVStack({20.0f, 20.0f, 240.0f, 240.0f}, 8.0f, Matrix::UI::UIEdgeInsets::all(8.0f));
+    const auto slot1 = imm.nextSlot(36.0f);
+    const auto slot2 = imm.nextSlot(36.0f);
+    const auto slot3 = imm.nextSlot(40.0f);
+    const bool clicked = imm.button(dummyR2d, Matrix::UI::ImmediateUI::hashId("play"), slot1, "PLAY");
+    const bool toggled = imm.toggle(dummyR2d, Matrix::UI::ImmediateUI::hashId("vsync"), slot2, "VSYNC", tog);
+    const bool slid = imm.slider(dummyR2d, Matrix::UI::ImmediateUI::hashId("sens"), slot3, "SENS", sens, 0.0f, 2.0f);
+    imm.popLayout();
+    imm.endFrame();
+    MATRIX_EXPECT_TRUE(dummyR2d.endScene().isOk());
+    dummyR2d.shutdown();
+    MATRIX_EXPECT_TRUE(!clicked && toggled && tog && !slid);
+}
+
+MATRIX_TEST(ui_sdf_fonts_widgets_and_d3d12_smoke) {
+    // 1. InputSystem TextInput buffering
+    Matrix::InputSystem inp;
+    inp.beginFrame();
+    Matrix::PlatformEvent txt{};
+    txt.type = Matrix::PlatformEventType::TextInput;
+    txt.data.text.codepoint = 'A';
+    inp.processEvent(txt);
+    txt.data.text.codepoint = '7';
+    inp.processEvent(txt);
+    MATRIX_EXPECT_EQ(inp.textInputCodepoints().size(), std::size_t{2});
+    MATRIX_EXPECT_EQ(inp.textInputCodepoints()[0], std::uint32_t{'A'});
+    inp.beginFrame();
+    MATRIX_EXPECT_EQ(inp.textInputCodepoints().size(), std::size_t{0});
+
+    // 2. D3D12 (or Null fallback) SDF Shapes + TrueType Fonts + Modern Game Widgets
+    Matrix::RHI::DeviceDesc devDesc;
+    devDesc.backend = Matrix::RHI::BackendKind::Direct3D12;
+    devDesc.width = 640;
+    devDesc.height = 360;
+    auto devRes = Matrix::RHI::createRHIDevice(devDesc);
+    if (!devRes) {
+        devDesc.backend = Matrix::RHI::BackendKind::Null;
+        devRes = Matrix::RHI::createRHIDevice(devDesc);
+    }
+    MATRIX_EXPECT_TRUE(devRes.isOk());
+    auto dev = std::move(devRes).value();
+
+    Matrix::Renderer2D r2d(*dev);
+    MATRIX_EXPECT_TRUE(r2d.initialize().isOk());
+
+    Matrix::UI::ImmediateUI ui;
+    ui.setStylePreset(Matrix::UI::UIStylePreset::ModernSlate);
+    ui.ensureFonts(r2d);
+    MATRIX_EXPECT_TRUE(ui.fontForRole(Matrix::UI::FontRole::Body).isValid());
+    const Matrix::Vec2 m = ui.measureFontText(Matrix::UI::FontRole::Heading, "CREST Framework");
+    MATRIX_EXPECT_TRUE(m.x > 40.0f && m.y > 10.0f);
+
+    // Higher-resolution atlases must not double layout or tabular digit advances.
+    Matrix::UI::UIFont nativeFont;
+    Matrix::UI::UIFont denseFont;
+    Matrix::UI::UIFontDesc fontDesc;
+    fontDesc.pixelSize = 34.0f;
+    fontDesc.tabularNumbers = true;
+    MATRIX_EXPECT_TRUE(nativeFont.initialize(r2d, fontDesc).isOk());
+    fontDesc.rasterScale = 2;
+    MATRIX_EXPECT_TRUE(denseFont.initialize(r2d, fontDesc).isOk());
+    const auto nativeSize = nativeFont.measure("CITADEL 0123456789");
+    const auto denseSize = denseFont.measure("CITADEL 0123456789");
+    MATRIX_EXPECT_TRUE(denseSize.x > nativeSize.x * 0.85f && denseSize.x < nativeSize.x * 1.15f);
+    MATRIX_EXPECT_TRUE(denseSize.y > nativeSize.y * 0.85f && denseSize.y < nativeSize.y * 1.15f);
+    MATRIX_EXPECT_EQ(denseFont.measure("1111").x, denseFont.measure("8888").x);
+    nativeFont.shutdown(&r2d);
+    denseFont.shutdown(&r2d);
+
+    Matrix::Camera2D cam;
+    cam.setViewport(640, 360);
+    cam.position = {320.0f, 180.0f};
+
+    int activeTab = 0;
+    int segOpt = 1;
+    int dropSel = 0;
+    std::string callsign = "NOVA";
+    bool modalOpen = false;
+
+    // Simulate click on Tab 2
+    inp.beginFrame();
+    Matrix::PlatformEvent mv{};
+    mv.type = Matrix::PlatformEventType::MouseMoved;
+    mv.data.mouseMove = {260.0f, 36.0f};
+    inp.processEvent(mv);
+    Matrix::PlatformEvent md{};
+    md.type = Matrix::PlatformEventType::MouseButtonDown;
+    md.data.mouseButton = {Matrix::MouseButton::Left, 260.0f, 36.0f};
+    inp.processEvent(md);
+
+    r2d.beginScene(cam);
+    ui.beginFrame(inp, 640, 360, Matrix::UI::CoordinateSpace::ScreenTopLeft, 0.016f);
+    ui.card(r2d, {16.0f, 16.0f, 608.0f, 328.0f}, "SETTINGS", "Graphics & Gameplay", 20);
+    const bool tabChanged = ui.tabBar(r2d, Matrix::UI::ImmediateUI::hashId("t"),
+                                      {24.0f, 22.0f, 400.0f, 34.0f},
+                                      {"VIDEO", "AUDIO", "INPUT"}, activeTab, 22);
+    (void)ui.segmentedControl(r2d, Matrix::UI::ImmediateUI::hashId("s"),
+                              {32.0f, 82.0f, 260.0f, 34.0f}, {"Low", "High", "Ultra"}, segOpt, 22);
+    (void)ui.dropdown(r2d, Matrix::UI::ImmediateUI::hashId("d"),
+                      {32.0f, 128.0f, 260.0f, 34.0f}, {"Fullscreen", "Borderless"}, dropSel, "Mode", 22);
+    (void)ui.textInput(r2d, Matrix::UI::ImmediateUI::hashId("in"),
+                       {32.0f, 174.0f, 260.0f, 34.0f}, callsign, "Name", 16u, 22);
+    ui.statBar(r2d, {32.0f, 224.0f, 240.0f, 12.0f}, 0.72f, 0.90f, ui.theme.successColor, 5u, -0.14f, 22);
+    ui.radialGauge(r2d, {490.0f, 165.0f}, 42.0f, 6.0f, 0.75f, "75%", "ULT", {}, 22);
+    const auto sv = ui.beginScrollView(r2d, Matrix::UI::ImmediateUI::hashId("sv"),
+                                       {320.0f, 225.0f, 280.0f, 95.0f}, 180.0f, 22);
+    ui.drawFontText(r2d, Matrix::UI::FontRole::Body, "Clipped row", {sv.x + 8.0f, sv.y + 8.0f, 200.0f, 24.0f},
+                    ui.theme.textColor, Matrix::UI::HAlign::Left, Matrix::UI::VAlign::Center, 1.0f, 23);
+    ui.endScrollView(r2d);
+    (void)ui.beginModal(r2d, Matrix::UI::ImmediateUI::hashId("m"), "Confirm", 300.0f, 150.0f, modalOpen, 80);
+    ui.endModal(r2d);
+
+    // 3. UIAssetPack + GTA/Palworld borderless menuItem, radialWheel, and sculpted abilitySlot
+    ui.ensureAssets(r2d);
+    MATRIX_EXPECT_TRUE(ui.assets().isValid());
+    int wheelIdx = 0;
+    static const std::vector<Matrix::UI::RadialWheelItem> kWheel = {
+        {"RIFLE", "PRIMARY", Matrix::UI::UIIcon::Rifle, ui.theme.accent},
+        {"SHIELD", "BARRIER", Matrix::UI::UIIcon::Shield, ui.theme.successColor},
+        {"BOLT", "OVERDRIVE", Matrix::UI::UIIcon::Bolt, ui.theme.accentSecondary},
+    };
+    (void)ui.menuItem(r2d, Matrix::UI::ImmediateUI::hashId("mi"), {24.0f, 260.0f, 220.0f, 34.0f},
+                      "RESUME", "READY", Matrix::UI::UIIcon::Play, true, 22);
+    (void)ui.radialWheel(r2d, Matrix::UI::ImmediateUI::hashId("rw"), {490.0f, 240.0f}, 36.0f, 78.0f, kWheel, wheelIdx, 30);
+    (void)ui.abilitySlot(r2d, Matrix::UI::ImmediateUI::hashId("ab"), {540.0f, 260.0f, 52.0f, 52.0f},
+                         "E", Matrix::UI::UIIcon::Shield, 0.25f, 2, true, true, std::nullopt, 22);
+
+    ui.pushToast("Saved", Matrix::UI::ToastKind::Success);
+    ui.endFrame(r2d);
+    MATRIX_EXPECT_TRUE(r2d.endScene().isOk());
+    MATRIX_EXPECT_TRUE(tabChanged && activeTab == 1);
+
+    if (devDesc.backend == Matrix::RHI::BackendKind::Direct3D12) {
+        std::vector<std::uint8_t> rgba;
+        std::uint32_t rw = 0, rh = 0;
+        MATRIX_EXPECT_TRUE(dev->readbackBackbuffer(rgba, rw, rh).isOk());
+        MATRIX_EXPECT_EQ(rw, 640u);
+        MATRIX_EXPECT_EQ(rh, 360u);
+        bool varied = false;
+        for (std::size_t i = 4; i < rgba.size(); i += 4) {
+            if (rgba[i] != rgba[0] || rgba[i + 1] != rgba[1] || rgba[i + 2] != rgba[2]) {
+                varied = true;
+                break;
+            }
+        }
+        MATRIX_EXPECT_TRUE(varied);
+    }
+
+    r2d.shutdown();
+}
+
 int main() {
     return MatrixTest::runAll("matrix_unit_phase7_8");
 }

@@ -21,7 +21,13 @@ struct Vec3 {
     constexpr Vec3 operator-(Vec3 rhs) const noexcept { return {x - rhs.x, y - rhs.y, z - rhs.z}; }
     constexpr Vec3 operator-() const noexcept { return {-x, -y, -z}; }
     constexpr Vec3 operator*(float s) const noexcept { return {x * s, y * s, z * s}; }
+    constexpr Vec3 operator*(Vec3 rhs) const noexcept { return {x * rhs.x, y * rhs.y, z * rhs.z}; }
     constexpr Vec3 operator/(float s) const noexcept { return {x / s, y / s, z / s}; }
+
+    constexpr Vec3& operator+=(Vec3 rhs) noexcept { x += rhs.x; y += rhs.y; z += rhs.z; return *this; }
+    constexpr Vec3& operator-=(Vec3 rhs) noexcept { x -= rhs.x; y -= rhs.y; z -= rhs.z; return *this; }
+    constexpr Vec3& operator*=(float s) noexcept { x *= s; y *= s; z *= s; return *this; }
+    constexpr Vec3& operator/=(float s) noexcept { x /= s; y /= s; z /= s; return *this; }
 
     static constexpr float dot(Vec3 a, Vec3 b) noexcept {
         return a.x * b.x + a.y * b.y + a.z * b.z;
@@ -35,8 +41,41 @@ struct Vec3 {
         };
     }
 
-    [[nodiscard]] float lengthSq() const noexcept { return x * x + y * y + z * z; }
+    [[nodiscard]] constexpr float lengthSq() const noexcept { return x * x + y * y + z * z; }
     [[nodiscard]] float length() const noexcept { return std::sqrt(lengthSq()); }
+    [[nodiscard]] static float distance(Vec3 a, Vec3 b) noexcept { return (b - a).length(); }
+    [[nodiscard]] static constexpr float distanceSq(Vec3 a, Vec3 b) noexcept { return (b - a).lengthSq(); }
+
+    [[nodiscard]] static constexpr Vec3 lerp(Vec3 a, Vec3 b, float t) noexcept {
+        return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
+    }
+
+    [[nodiscard]] static Vec3 damp(Vec3 current, Vec3 target, float lambda, float dt) noexcept {
+        return lerp(current, target, 1.0f - std::exp(-std::max(0.0f, lambda) * std::max(0.0f, dt)));
+    }
+
+    [[nodiscard]] static Vec3 moveTowards(Vec3 current, Vec3 target, float maxDelta) noexcept {
+        const Vec3 delta = target - current;
+        const float dist = delta.length();
+        if (dist <= maxDelta || dist < 1e-6f) return target;
+        return current + delta * (maxDelta / dist);
+    }
+
+    [[nodiscard]] static constexpr Vec3 reflect(Vec3 dir, Vec3 normal) noexcept {
+        return dir - normal * (2.0f * dot(dir, normal));
+    }
+
+    [[nodiscard]] static constexpr Vec3 projectOnPlane(Vec3 vec, Vec3 planeNormal) noexcept {
+        return vec - planeNormal * dot(vec, planeNormal);
+    }
+
+    [[nodiscard]] Vec3 clampLength(float maxLen) const noexcept {
+        const float sq = lengthSq();
+        if (sq > maxLen * maxLen && sq > 1e-12f) {
+            return *this * (maxLen / std::sqrt(sq));
+        }
+        return *this;
+    }
 
     [[nodiscard]] Vec3 normalized(Vec3 fallback = {0.0f, 1.0f, 0.0f}) const noexcept {
         const float len = length();
@@ -272,6 +311,57 @@ struct Math3D {
             mat.m[1] * v.x + mat.m[5] * v.y + mat.m[9] * v.z,
             mat.m[2] * v.x + mat.m[6] * v.y + mat.m[10] * v.z,
         };
+    }
+
+    static Mat4 inverse(const Mat4& a) noexcept {
+        const float* m = a.m.data();
+        Mat4 inv{};
+        float* o = inv.m.data();
+        o[0] = m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
+        o[4] = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] - m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
+        o[8] = m[4]*m[9]*m[15] - m[4]*m[11]*m[13] - m[8]*m[5]*m[15] + m[8]*m[7]*m[13] + m[12]*m[5]*m[11] - m[12]*m[7]*m[9];
+        o[12] = -m[4]*m[9]*m[14] + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] - m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
+        o[1] = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15] - m[9]*m[3]*m[14] - m[13]*m[2]*m[11] + m[13]*m[3]*m[10];
+        o[5] = m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15] + m[8]*m[3]*m[14] + m[12]*m[2]*m[11] - m[12]*m[3]*m[10];
+        o[9] = -m[0]*m[9]*m[15] + m[0]*m[11]*m[13] + m[8]*m[1]*m[15] - m[8]*m[3]*m[13] - m[12]*m[1]*m[11] + m[12]*m[3]*m[9];
+        o[13] = m[0]*m[9]*m[14] - m[0]*m[10]*m[13] - m[8]*m[1]*m[14] + m[8]*m[2]*m[13] + m[12]*m[1]*m[10] - m[12]*m[2]*m[9];
+        o[2] = m[1]*m[6]*m[15] - m[1]*m[7]*m[14] - m[5]*m[2]*m[15] + m[5]*m[3]*m[14] + m[13]*m[2]*m[7] - m[13]*m[3]*m[6];
+        o[6] = -m[0]*m[6]*m[15] + m[0]*m[7]*m[14] + m[4]*m[2]*m[15] - m[4]*m[3]*m[14] - m[12]*m[2]*m[7] + m[12]*m[3]*m[6];
+        o[10] = m[0]*m[5]*m[15] - m[0]*m[7]*m[13] - m[4]*m[1]*m[15] + m[4]*m[3]*m[13] + m[12]*m[1]*m[7] - m[12]*m[3]*m[5];
+        o[14] = -m[0]*m[5]*m[14] + m[0]*m[6]*m[13] + m[4]*m[1]*m[14] - m[4]*m[2]*m[13] - m[12]*m[1]*m[6] + m[12]*m[2]*m[5];
+        o[3] = -m[1]*m[6]*m[11] + m[1]*m[7]*m[10] + m[5]*m[2]*m[11] - m[5]*m[3]*m[10] - m[9]*m[2]*m[7] + m[9]*m[3]*m[6];
+        o[7] = m[0]*m[6]*m[11] - m[0]*m[7]*m[10] - m[4]*m[2]*m[11] + m[4]*m[3]*m[10] + m[8]*m[2]*m[7] - m[8]*m[3]*m[6];
+        o[11] = -m[0]*m[5]*m[11] + m[0]*m[7]*m[9] + m[4]*m[1]*m[11] - m[4]*m[3]*m[9] - m[8]*m[1]*m[7] + m[8]*m[3]*m[5];
+        o[15] = m[0]*m[5]*m[10] - m[0]*m[6]*m[9] - m[4]*m[1]*m[10] + m[4]*m[2]*m[9] + m[8]*m[1]*m[6] - m[8]*m[2]*m[5];
+
+        float det = m[0]*o[0] + m[1]*o[4] + m[2]*o[8] + m[3]*o[12];
+        if (std::abs(det) < 1e-8f) {
+            return Mat4::identity();
+        }
+        det = 1.0f / det;
+        for (int i = 0; i < 16; ++i) {
+            o[i] *= det;
+        }
+        return inv;
+    }
+
+    static bool intersectRaySphere(Vec3 orig, Vec3 dirNorm, Vec3 center, float radius,
+                                   float maxDist, float& outT) noexcept {
+        const Vec3 oc = orig - center;
+        const float b = Vec3::dot(oc, dirNorm);
+        const float c = Vec3::dot(oc, oc) - radius * radius;
+        const float disc = b * b - c;
+        if (disc < 0.0f) return false;
+        const float sq = std::sqrt(disc);
+        float t = -b - sq;
+        if (t <= 0.001f) {
+            t = -b + sq;
+        }
+        if (t > 0.001f && t <= maxDist) {
+            outT = t;
+            return true;
+        }
+        return false;
     }
 };
 

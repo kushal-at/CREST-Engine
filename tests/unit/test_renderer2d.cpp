@@ -204,6 +204,48 @@ MATRIX_TEST(d3d12_offscreen_rhi_smoke_and_batch_render) {
     renderer.destroyTexture(tex);
     renderer.shutdown();
 }
+
+MATRIX_TEST(d3d12_offscreen_composited_hud_begin_pass_resets_frame_flag) {
+    Matrix::RHI::DeviceDesc devDesc;
+    devDesc.backend = Matrix::RHI::BackendKind::Direct3D12;
+    devDesc.nativeWindowHandle = nullptr;
+    devDesc.width = 320;
+    devDesc.height = 180;
+    devDesc.vsync = false;
+
+    auto devRes = Matrix::RHI::createRHIDevice(devDesc);
+    MATRIX_EXPECT_TRUE(devRes.isOk());
+    auto dev = std::move(devRes).value();
+
+    Matrix::Renderer2D renderer(*dev);
+    MATRIX_EXPECT_TRUE(renderer.initialize().isOk());
+
+    Matrix::Camera2D cam;
+    cam.setViewport(320, 180);
+    cam.position = {160.0f, 90.0f};
+
+    for (int f = 0; f < 3; ++f) {
+        MATRIX_EXPECT_TRUE(dev->beginFrame().isOk());
+        Matrix::RHI::RenderPassDesc pass;
+        pass.clear = true;
+        pass.enableDepth = false;
+        pass.clearDepth = false;
+        renderer.beginPass(cam, Matrix::SortMode::LayerAndTexture, pass, Matrix::RHI::BlendMode::AlphaBlend);
+        renderer.drawQuad({160.0f, 90.0f}, {80.0f, 40.0f}, Matrix::Color::cyan());
+        renderer.drawText("HUD OK", {20.0f, 20.0f}, 2.0f, Matrix::Color::white());
+        MATRIX_EXPECT_TRUE(renderer.endPass().isOk());
+        MATRIX_EXPECT_TRUE(dev->endFrame().isOk());
+    }
+
+    std::vector<std::uint8_t> rgba;
+    std::uint32_t rw = 0, rh = 0;
+    MATRIX_EXPECT_TRUE(dev->readbackBackbuffer(rgba, rw, rh).isOk());
+    const std::size_t midIdx = (90u * 320u + 160u) * 4u;
+    MATRIX_EXPECT_TRUE(rgba.size() > midIdx + 2u);
+    MATRIX_EXPECT_TRUE(rgba[midIdx + 1u] > 200u); // Cyan center quad must actually render!
+
+    renderer.shutdown();
+}
 #endif
 
 MATRIX_TEST(png_encode_decode_and_vfs_assetpack_roundtrip) {

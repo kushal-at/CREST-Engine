@@ -16,3 +16,12 @@ target_link_libraries(matrix_bench_ecs
         Matrix::ECS
         matrix_build_options
 )
+
+add_executable(matrix_bench_frostcrest frostcrest_benchmark.cpp)
+
+target_link_libraries(matrix_bench_frostcrest
+    PRIVATE
+        Matrix::Engine
+        Matrix::FrostCrest
+        matrix_build_options
+)

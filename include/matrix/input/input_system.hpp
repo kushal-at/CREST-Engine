@@ -59,6 +59,9 @@ public:
     [[nodiscard]] float mouseDeltaY() const noexcept { return mouseDeltaY_; }
     [[nodiscard]] float scrollDeltaX() const noexcept { return scrollDeltaX_; }
     [[nodiscard]] float scrollDeltaY() const noexcept { return scrollDeltaY_; }
+    [[nodiscard]] const std::vector<std::uint32_t>& textInputCodepoints() const noexcept {
+        return textCodepoints_;
+    }
     [[nodiscard]] std::uint64_t totalEventsProcessed() const noexcept {
         return totalEventsProcessed_;
     }
@@ -88,6 +91,7 @@ private:
     std::uint64_t totalEventsProcessed_ = 0;
 
     std::unordered_map<std::string, std::vector<InputBinding>> actionBindings_;
+    std::vector<std::uint32_t> textCodepoints_;
 };
 
 } // namespace Matrix

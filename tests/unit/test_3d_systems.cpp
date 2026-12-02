@@ -648,6 +648,60 @@ MATRIX_TEST(skeleton3d_glb_rig_animation_and_d3d12_gpu_skinning) {
 #endif
 }
 
+MATRIX_TEST(math3d_inverse_ray_sphere_and_camera_projection) {
+    Matrix::Vec3 v{1.0f, 2.0f, 3.0f};
+    v = v * Matrix::Vec3{2.0f, 3.0f, 4.0f};
+    MATRIX_EXPECT_TRUE(std::abs(v.x - 2.0f) < 1e-4f);
+    MATRIX_EXPECT_TRUE(std::abs(v.y - 6.0f) < 1e-4f);
+    MATRIX_EXPECT_TRUE(std::abs(v.z - 12.0f) < 1e-4f);
+    MATRIX_EXPECT_TRUE(std::abs(Matrix::Vec3::distance({0.0f, 0.0f, 0.0f}, {0.0f, 3.0f, 4.0f}) - 5.0f) < 1e-4f);
+
+    const Matrix::Mat4 trs = Matrix::Math3D::trs({3.0f, -2.0f, 7.0f},
+                                                 Matrix::Quat::fromEulerRadians({0.3f, 0.7f, -0.2f}),
+                                                 {1.5f, 2.0f, 0.75f});
+    const Matrix::Mat4 inv = Matrix::Math3D::inverse(trs);
+    const Matrix::Mat4 prod = trs * inv;
+    MATRIX_EXPECT_TRUE(std::abs(prod.m[0] - 1.0f) < 1e-3f);
+    MATRIX_EXPECT_TRUE(std::abs(prod.m[5] - 1.0f) < 1e-3f);
+    MATRIX_EXPECT_TRUE(std::abs(prod.m[10] - 1.0f) < 1e-3f);
+    MATRIX_EXPECT_TRUE(std::abs(prod.m[15] - 1.0f) < 1e-3f);
+    MATRIX_EXPECT_TRUE(std::abs(prod.m[12]) < 1e-3f && std::abs(prod.m[13]) < 1e-3f);
+
+    float hitT = 0.0f;
+    MATRIX_EXPECT_TRUE(Matrix::Math3D::intersectRaySphere({0.0f, 0.0f, 5.0f},
+                                                          {0.0f, 0.0f, -1.0f},
+                                                          {0.0f, 0.0f, 0.0f},
+                                                          1.0f,
+                                                          20.0f,
+                                                          hitT));
+    MATRIX_EXPECT_TRUE(std::abs(hitT - 4.0f) < 1e-3f);
+    // Point-blank inside sphere should return exit hit
+    MATRIX_EXPECT_TRUE(Matrix::Math3D::intersectRaySphere({0.0f, 0.0f, 0.0f},
+                                                          {0.0f, 0.0f, -1.0f},
+                                                          {0.0f, 0.0f, 0.0f},
+                                                          1.0f,
+                                                          20.0f,
+                                                          hitT));
+    MATRIX_EXPECT_TRUE(std::abs(hitT - 1.0f) < 1e-3f);
+
+    Matrix::Camera3D cam;
+    cam.position = {0.0f, 1.7f, 6.0f};
+    cam.yawRadians = 0.0f;
+    cam.pitchRadians = 0.0f;
+    cam.setViewport(1280, 720);
+    cam.fovDegrees = 60.0f;
+
+    Matrix::Vec2 screenPx{};
+    MATRIX_EXPECT_TRUE(cam.worldToScreen({1.5f, 1.7f, 12.0f}, screenPx));
+    MATRIX_EXPECT_TRUE(screenPx.x > 640.0f && screenPx.x < 1280.0f);
+    MATRIX_EXPECT_TRUE(std::abs(screenPx.y - 360.0f) < 1.0f);
+
+    Matrix::Vec3 rayOrig{};
+    Matrix::Vec3 rayDir{};
+    cam.screenToWorldRay(screenPx, rayOrig, rayDir);
+    MATRIX_EXPECT_TRUE(Matrix::Math3D::intersectRaySphere(rayOrig, rayDir, {1.5f, 1.7f, 12.0f}, 0.1f, 20.0f, hitT));
+}
+
 int main() {
     return MatrixTest::runAll("matrix_unit_3d_systems");
 }

@@ -108,6 +108,174 @@ float4 PSMain(PSInput input) : SV_TARGET
 }
 )";
 
+constexpr const char* kSdfVertexHlsl = R"(
+cbuffer CameraCB : register(b0)
+{
+    column_major float4x4 uViewProj;
+};
+
+struct VSInput
+{
+    float2 pos       : POSITION;
+    float2 localPos  : TEXCOORD0;
+    float2 halfSize  : TEXCOORD1;
+    float4 radii     : TEXCOORD2;
+    float4 params    : TEXCOORD3;
+    float4 fillTop   : COLOR0;
+    float4 fillBot   : COLOR1;
+    float4 borderCol : COLOR2;
+};
+
+struct PSInput
+{
+    float4 pos       : SV_POSITION;
+    float2 localPos  : TEXCOORD0;
+    float2 halfSize  : TEXCOORD1;
+    float4 radii     : TEXCOORD2;
+    float4 params    : TEXCOORD3;
+    float4 fillTop   : COLOR0;
+    float4 fillBot   : COLOR1;
+    float4 borderCol : COLOR2;
+};
+
+PSInput VSMain(VSInput input)
+{
+    PSInput o;
+    o.pos       = mul(uViewProj, float4(input.pos, 0.0f, 1.0f));
+    o.localPos  = input.localPos;
+    o.halfSize  = input.halfSize;
+    o.radii     = input.radii;
+    o.params    = input.params;
+    o.fillTop   = input.fillTop;
+    o.fillBot   = input.fillBot;
+    o.borderCol = input.borderCol;
+    return o;
+}
+)";
+
+constexpr const char* kSdfPixelHlsl = R"(
+struct PSInput
+{
+    float4 pos       : SV_POSITION;
+    float2 localPos  : TEXCOORD0;
+    float2 halfSize  : TEXCOORD1;
+    float4 radii     : TEXCOORD2;
+    float4 params    : TEXCOORD3;
+    float4 fillTop   : COLOR0;
+    float4 fillBot   : COLOR1;
+    float4 borderCol : COLOR2;
+};
+
+float PickCornerValue(float2 p, float4 r)
+{
+    // y-down UI coordinates: top < 0, bottom >= 0
+    if (p.y < 0.0f) return (p.x < 0.0f) ? r.x : r.y; // TL : TR
+    return (p.x >= 0.0f) ? r.z : r.w;                // BR : BL
+}
+
+float SdRoundedBox(float2 p, float2 b, float4 r)
+{
+    float cr = min(PickCornerValue(p, r), min(b.x, b.y));
+    float2 q = abs(p) - b + cr;
+    return min(max(q.x, q.y), 0.0f) + length(max(q, 0.0f)) - cr;
+}
+
+float SdChamferBox(float2 p, float2 b, float4 r)
+{
+    float c = min(PickCornerValue(p, r), min(b.x, b.y));
+    float2 a = abs(p);
+    float dBox = max(a.x - b.x, a.y - b.y);
+    if (c <= 0.001f) return dBox;
+    float dCut = ((a.x - b.x) + (a.y - b.y) + c) * 0.70710678f;
+    return max(dBox, dCut);
+}
+
+float4 PSMain(PSInput input) : SV_TARGET
+{
+    float2 p = input.localPos;
+    float2 b = max(input.halfSize, float2(0.5f, 0.5f));
+    float borderThick = max(0.0f, input.params.x);
+    float blur = max(0.5f, input.params.y);
+    int mode = (int)(input.params.z + 0.5f);
+
+    float pxScale = max(0.75f, 0.65f * length(fwidth(p)));
+
+    if (mode == 2)
+    {
+        float R = input.halfSize.x;
+        float halfT = max(0.5f, input.halfSize.y);
+        float dTrack = abs(length(p) - R) - halfT;
+        float trackAlpha = 1.0f - smoothstep(-pxScale, pxScale, dTrack);
+
+        float startA = input.radii.x;
+        float span = clamp(input.radii.y - startA, 0.0f, 6.2831853f);
+        float fillAlpha = 0.0f;
+        if (span > 0.001f)
+        {
+            float dArc = dTrack;
+            if (span < 6.282f)
+            {
+                float theta = atan2(p.y, p.x);
+                float rel = fmod(theta - startA + 12.5663706f, 6.2831853f);
+                if (rel > span)
+                {
+                    if (input.radii.z > 0.5f)
+                    {
+                        float2 pStart = float2(cos(startA), sin(startA)) * R;
+                        float2 pEnd   = float2(cos(startA + span), sin(startA + span)) * R;
+                        dArc = min(length(p - pStart), length(p - pEnd)) - halfT;
+                    }
+                    else
+                    {
+                        float dAng = min(abs(rel - span), 6.2831853f - rel) * R;
+                        dArc = max(dTrack, dAng);
+                    }
+                }
+            }
+            fillAlpha = 1.0f - smoothstep(-pxScale, pxScale, dArc);
+        }
+
+        float4 tr = float4(input.borderCol.rgb, input.borderCol.a * trackAlpha);
+        float4 fg = float4(input.fillTop.rgb,   input.fillTop.a * fillAlpha);
+        float outA = fg.a + tr.a * (1.0f - fg.a);
+        if (outA < 0.002f) discard;
+        float3 outRgb = (fg.rgb * fg.a + tr.rgb * tr.a * (1.0f - fg.a)) / max(outA, 1e-4f);
+        return float4(outRgb, outA);
+    }
+
+    float d = (mode == 1 || mode == 4) ? SdChamferBox(p, b, input.radii) : SdRoundedBox(p, b, input.radii);
+
+    if (mode == 3 || mode == 4)
+    {
+        float fall = 1.0f - smoothstep(-blur * 0.45f, blur * 0.85f, d);
+        float a = input.fillTop.a * fall * fall;
+        if (a < 0.002f) discard;
+        return float4(input.fillTop.rgb, a);
+    }
+
+    float outerCov = 1.0f - smoothstep(-pxScale, pxScale, d);
+    if (outerCov < 0.002f) discard;
+
+    float gradT = saturate((p.y / (2.0f * b.y)) + 0.5f);
+    float4 fillCol = lerp(input.fillTop, input.fillBot, gradT);
+
+    float4 res = float4(fillCol.rgb, fillCol.a * outerCov);
+    if (borderThick > 0.01f && input.borderCol.a > 0.002f)
+    {
+        float innerEdge = 1.0f - smoothstep(-pxScale, pxScale, d + borderThick);
+        float borderCov = saturate(outerCov - innerEdge);
+        float ba = input.borderCol.a * borderCov;
+        float totalA = ba + res.a * (1.0f - ba);
+        if (totalA > 1e-4f)
+        {
+            res.rgb = (input.borderCol.rgb * ba + res.rgb * res.a * (1.0f - ba)) / totalA;
+            res.a = totalA;
+        }
+    }
+    return res;
+}
+)";
+
 // Compact 5x7 crisp bitmap glyphs (columns LSB=top, MSB=bottom) for uppercase & HUD characters.
 // Arranged in a 16x4 atlas (cells 8x8 -> 128x32 RGBA texture) covering ASCII 32..95.
 struct GlyphRow {
@@ -255,6 +423,54 @@ Result<void> Renderer2D::initialize() {
     }
     additivePipeline_ = addPsoRes.value();
 
+    // SDF Vector UI Pipeline
+    RHI::ShaderDesc sdfShDesc;
+    sdfShDesc.vertexSource = kSdfVertexHlsl;
+    sdfShDesc.pixelSource = kSdfPixelHlsl;
+    sdfShDesc.vertexEntry = "VSMain";
+    sdfShDesc.pixelEntry = "PSMain";
+    auto sdfShRes = device_.createShader(sdfShDesc);
+    if (!sdfShRes) {
+        shutdown();
+        return Result<void>::err(sdfShRes.error());
+    }
+    sdfShader_ = sdfShRes.value();
+
+    const RHI::VertexAttribute sdfAttribs[] = {
+        {"POSITION", 0, RHI::VertexAttribFormat::Float2, static_cast<std::uint32_t>(offsetof(SdfVertex, pos))},
+        {"TEXCOORD", 0, RHI::VertexAttribFormat::Float2, static_cast<std::uint32_t>(offsetof(SdfVertex, localPos))},
+        {"TEXCOORD", 1, RHI::VertexAttribFormat::Float2, static_cast<std::uint32_t>(offsetof(SdfVertex, halfSize))},
+        {"TEXCOORD", 2, RHI::VertexAttribFormat::Float4, static_cast<std::uint32_t>(offsetof(SdfVertex, radii))},
+        {"TEXCOORD", 3, RHI::VertexAttribFormat::Float4, static_cast<std::uint32_t>(offsetof(SdfVertex, params))},
+        {"COLOR",    0, RHI::VertexAttribFormat::UByte4Norm, static_cast<std::uint32_t>(offsetof(SdfVertex, fillTopRgba))},
+        {"COLOR",    1, RHI::VertexAttribFormat::UByte4Norm, static_cast<std::uint32_t>(offsetof(SdfVertex, fillBotRgba))},
+        {"COLOR",    2, RHI::VertexAttribFormat::UByte4Norm, static_cast<std::uint32_t>(offsetof(SdfVertex, borderRgba))},
+    };
+    RHI::PipelineDesc sdfPsoDesc;
+    sdfPsoDesc.shader = sdfShader_;
+    sdfPsoDesc.attributes = sdfAttribs;
+    sdfPsoDesc.attributeCount = 8;
+    sdfPsoDesc.vertexStride = sizeof(SdfVertex);
+    sdfPsoDesc.blendMode = RHI::BlendMode::AlphaBlend;
+    auto sdfPsoRes = device_.createPipeline(sdfPsoDesc);
+    if (!sdfPsoRes) {
+        shutdown();
+        return Result<void>::err(sdfPsoRes.error());
+    }
+    sdfPipeline_ = sdfPsoRes.value();
+
+    constexpr std::uint32_t kMaxSdfQuadsPerBatch = 4096u;
+    RHI::BufferDesc sdfVbDesc;
+    sdfVbDesc.usage = RHI::BufferUsage::Vertex;
+    sdfVbDesc.sizeBytes = static_cast<std::size_t>(kMaxSdfQuadsPerBatch) * 4u * sizeof(SdfVertex);
+    sdfVbDesc.dynamic = true;
+    auto sdfVbRes = device_.createBuffer(sdfVbDesc);
+    if (!sdfVbRes) {
+        shutdown();
+        return Result<void>::err(sdfVbRes.error());
+    }
+    sdfVertexBuffer_ = sdfVbRes.value();
+
     RHI::BufferDesc vbDesc;
     vbDesc.usage = RHI::BufferUsage::Vertex;
     vbDesc.sizeBytes = static_cast<std::size_t>(kMaxSpritesPerBatch) * 4u * sizeof(SpriteVertex);
@@ -347,6 +563,10 @@ void Renderer2D::shutdown() noexcept {
         device_.destroyBuffer(vertexBuffer_);
         vertexBuffer_ = {};
     }
+    if (sdfVertexBuffer_.isValid()) {
+        device_.destroyBuffer(sdfVertexBuffer_);
+        sdfVertexBuffer_ = {};
+    }
     if (additivePipeline_.isValid()) {
         device_.destroyPipeline(additivePipeline_);
         additivePipeline_ = {};
@@ -355,9 +575,17 @@ void Renderer2D::shutdown() noexcept {
         device_.destroyPipeline(alphaPipeline_);
         alphaPipeline_ = {};
     }
+    if (sdfPipeline_.isValid()) {
+        device_.destroyPipeline(sdfPipeline_);
+        sdfPipeline_ = {};
+    }
     if (spriteShader_.isValid()) {
         device_.destroyShader(spriteShader_);
         spriteShader_ = {};
+    }
+    if (sdfShader_.isValid()) {
+        device_.destroyShader(sdfShader_);
+        sdfShader_ = {};
     }
     initialized_ = false;
 }
@@ -496,19 +724,24 @@ void Renderer2D::beginScene(const Camera2D& camera,
                             SortMode sortMode,
                             const RHI::RenderPassDesc& passDesc,
                             RHI::BlendMode blendMode) {
-    manageDeviceFrame_ = true;
     beginPass(camera, sortMode, passDesc, blendMode);
+    manageDeviceFrame_ = true;
 }
 
 void Renderer2D::beginPass(const Camera2D& camera,
                            SortMode sortMode,
                            const RHI::RenderPassDesc& passDesc,
                            RHI::BlendMode blendMode) {
+    manageDeviceFrame_ = false;
     activeCamera_ = camera;
     activeSortMode_ = sortMode;
     activePassDesc_ = passDesc;
     activeBlendMode_ = blendMode;
     queue_.clear();
+    sdfQueue_.clear();
+    clipWorldStack_.clear();
+    clipIndexStack_.clear();
+    clipRects_.clear();
     sortItems_.clear();
     stats_ = Renderer2DStats{};
 }
@@ -527,10 +760,15 @@ void Renderer2D::drawSprite(const SpriteDesc& sprite) {
     q.layer = sprite.layer;
     q.depth = sprite.depth;
     q.textureId = tex.handle.id;
-    q.submissionIndex = static_cast<std::uint32_t>(queue_.size());
+    q.submissionIndex = static_cast<std::uint32_t>(queue_.size() + sdfQueue_.size());
+    q.clipIndex = clipIndexStack_.empty() ? -1 : clipIndexStack_.back();
     q.texture = tex.handle;
     q.filter = tex.filter;
-    q.colorRgba = sprite.color.toPackedRgba8();
+    const std::uint32_t col = sprite.color.toPackedRgba8();
+    q.colorsRgba[0] = col;
+    q.colorsRgba[1] = col;
+    q.colorsRgba[2] = col;
+    q.colorsRgba[3] = col;
 
     if (std::abs(sprite.rotationRadians) < 1e-6f) {
         q.corners[0] = {sprite.position.x + x0, sprite.position.y + y0};
@@ -581,6 +819,184 @@ void Renderer2D::drawQuad(Vec2 center, Vec2 size, Color color, float rotationRad
     s.layer = layer;
     s.depth = depth;
     drawSprite(s);
+}
+
+void Renderer2D::drawQuadGradient(RectF rect, Color topLeft, Color topRight,
+                                  Color bottomRight, Color bottomLeft,
+                                  std::int16_t layer, float depth) {
+    const Vec2 corners[4] = {
+        {rect.x, rect.y},
+        {rect.x + rect.width, rect.y},
+        {rect.x + rect.width, rect.y + rect.height},
+        {rect.x, rect.y + rect.height},
+    };
+    const Color colors[4] = {topLeft, topRight, bottomRight, bottomLeft};
+    drawPolygonQuad(corners, colors, layer, depth);
+}
+
+void Renderer2D::drawPolygonQuad(const Vec2 corners[4], const Color colors[4],
+                                 std::int16_t layer, float depth) {
+    if (corners == nullptr || colors == nullptr) return;
+    QueuedQuad q;
+    q.layer = layer;
+    q.depth = depth;
+    q.textureId = whiteTexture_.handle.id;
+    q.submissionIndex = static_cast<std::uint32_t>(queue_.size() + sdfQueue_.size());
+    q.clipIndex = clipIndexStack_.empty() ? -1 : clipIndexStack_.back();
+    q.texture = whiteTexture_.handle;
+    q.filter = whiteTexture_.filter;
+    for (int i = 0; i < 4; ++i) {
+        q.corners[i] = corners[i];
+        q.uvs[i] = {0.5f, 0.5f};
+        q.colorsRgba[i] = colors[i].toPackedRgba8();
+    }
+    queue_.push_back(std::move(q));
+}
+
+void Renderer2D::drawSdfBox(const SdfBoxDesc& desc) {
+    if (desc.rect.width <= 0.1f || desc.rect.height <= 0.1f) return;
+
+    const float halfW = desc.rect.width * 0.5f;
+    const float halfH = desc.rect.height * 0.5f;
+    const Vec2 center{desc.rect.x + halfW, desc.rect.y + halfH};
+    const std::int32_t activeClip = clipIndexStack_.empty() ? -1 : clipIndexStack_.back();
+
+    auto emitSdf = [&](Vec2 c, float pad, float mode, Color topC, Color botC, Color brdC,
+                       float brdThick, float blur) {
+        const float lw = halfW + pad;
+        const float lh = halfH + pad;
+        const float lxs[4] = {-lw, +lw, +lw, -lw};
+        const float lys[4] = {-lh, -lh, +lh, +lh};
+
+        QueuedSdf s;
+        s.layer = desc.layer;
+        s.depth = desc.depth;
+        s.submissionIndex = static_cast<std::uint32_t>(queue_.size() + sdfQueue_.size());
+        s.clipIndex = activeClip;
+
+        const std::uint32_t cTop = topC.toPackedRgba8();
+        const std::uint32_t cBot = botC.toPackedRgba8();
+        const std::uint32_t cBrd = brdC.toPackedRgba8();
+
+        for (int i = 0; i < 4; ++i) {
+            SdfVertex& v = s.vertices[i];
+            v.pos[0] = c.x + lxs[i] - desc.skewX * lys[i];
+            v.pos[1] = c.y + lys[i];
+            v.localPos[0] = lxs[i];
+            v.localPos[1] = lys[i];
+            v.halfSize[0] = halfW;
+            v.halfSize[1] = halfH;
+            v.radii[0] = desc.radii.topLeft;
+            v.radii[1] = desc.radii.topRight;
+            v.radii[2] = desc.radii.bottomRight;
+            v.radii[3] = desc.radii.bottomLeft;
+            v.params[0] = brdThick;
+            v.params[1] = blur;
+            v.params[2] = mode;
+            v.params[3] = 1.0f;
+            v.fillTopRgba = cTop;
+            v.fillBotRgba = cBot;
+            v.borderRgba = cBrd;
+        }
+        sdfQueue_.push_back(s);
+    };
+
+    if (desc.shadowBlur > 0.25f && desc.shadowColor.a > 0.004f) {
+        emitSdf(center + desc.shadowOffset, desc.shadowBlur + 2.0f,
+                desc.chamferCorners ? 4.0f : 3.0f,
+                desc.shadowColor, desc.shadowColor, Color::transparent(),
+                0.0f, desc.shadowBlur);
+    }
+
+    emitSdf(center, 2.0f, desc.chamferCorners ? 1.0f : 0.0f,
+            desc.fillTop, desc.fillBottom, desc.borderColor,
+            desc.borderThickness, 1.0f);
+}
+
+void Renderer2D::drawSdfRing(const SdfRingDesc& desc) {
+    if (desc.radius <= 0.5f || desc.thickness <= 0.1f) return;
+
+    const float rMid = std::max(0.5f, desc.radius - desc.thickness * 0.5f);
+    const float halfT = desc.thickness * 0.5f;
+    const float ext = desc.radius + 2.5f;
+    const float lxs[4] = {-ext, +ext, +ext, -ext};
+    const float lys[4] = {-ext, -ext, +ext, +ext};
+
+    QueuedSdf s;
+    s.layer = desc.layer;
+    s.depth = desc.depth;
+    s.submissionIndex = static_cast<std::uint32_t>(queue_.size() + sdfQueue_.size());
+    s.clipIndex = clipIndexStack_.empty() ? -1 : clipIndexStack_.back();
+
+    const std::uint32_t cFill = desc.fillColor.toPackedRgba8();
+    const std::uint32_t cTrack = desc.trackColor.toPackedRgba8();
+
+    for (int i = 0; i < 4; ++i) {
+        SdfVertex& v = s.vertices[i];
+        v.pos[0] = desc.center.x + lxs[i];
+        v.pos[1] = desc.center.y + lys[i];
+        v.localPos[0] = lxs[i];
+        v.localPos[1] = lys[i];
+        v.halfSize[0] = rMid;
+        v.halfSize[1] = halfT;
+        v.radii[0] = desc.startAngleRad;
+        v.radii[1] = desc.endAngleRad;
+        v.radii[2] = desc.roundedCaps ? 1.0f : 0.0f;
+        v.radii[3] = 0.0f;
+        v.params[0] = 0.0f;
+        v.params[1] = 1.0f;
+        v.params[2] = 2.0f;
+        v.params[3] = 1.0f;
+        v.fillTopRgba = cFill;
+        v.fillBotRgba = cFill;
+        v.borderRgba = cTrack;
+    }
+    sdfQueue_.push_back(s);
+}
+
+void Renderer2D::pushClipRect(RectF worldRect) {
+    RectF clamped = worldRect;
+    if (!clipWorldStack_.empty()) {
+        const RectF& prev = clipWorldStack_.back();
+        const float x0 = std::max(prev.x, worldRect.x);
+        const float y0 = std::max(prev.y, worldRect.y);
+        const float x1 = std::min(prev.right(), worldRect.right());
+        const float y1 = std::min(prev.bottom(), worldRect.bottom());
+        clamped = {x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0)};
+    }
+    clipWorldStack_.push_back(clamped);
+
+    const Vec2 sTL = activeCamera_.worldToScreen({clamped.x, clamped.y});
+    const Vec2 sBR = activeCamera_.worldToScreen({clamped.right(), clamped.bottom()});
+    const float camW = static_cast<float>(std::max(1u, activeCamera_.viewportWidth));
+    const float camH = static_cast<float>(std::max(1u, activeCamera_.viewportHeight));
+    const float devW = static_cast<float>(std::max(1u, device_.swapchainWidth()));
+    const float devH = static_cast<float>(std::max(1u, device_.swapchainHeight()));
+    const float sx = devW / camW;
+    const float sy = devH / camH;
+
+    const float px0 = std::clamp(std::min(sTL.x, sBR.x) * sx, 0.0f, devW);
+    const float py0 = std::clamp(std::min(sTL.y, sBR.y) * sy, 0.0f, devH);
+    const float px1 = std::clamp(std::max(sTL.x, sBR.x) * sx, 0.0f, devW);
+    const float py1 = std::clamp(std::max(sTL.y, sBR.y) * sy, 0.0f, devH);
+
+    PixelScissor sc;
+    sc.x = static_cast<std::int32_t>(std::floor(px0));
+    sc.y = static_cast<std::int32_t>(std::floor(py0));
+    sc.width = static_cast<std::uint32_t>(std::max(1.0f, std::ceil(px1 - px0)));
+    sc.height = static_cast<std::uint32_t>(std::max(1.0f, std::ceil(py1 - py0)));
+    clipRects_.push_back(sc);
+    clipIndexStack_.push_back(static_cast<std::int32_t>(clipRects_.size() - 1u));
+}
+
+void Renderer2D::popClipRect() {
+    if (!clipWorldStack_.empty()) clipWorldStack_.pop_back();
+    if (!clipIndexStack_.empty()) clipIndexStack_.pop_back();
+}
+
+void Renderer2D::clearClipRects() noexcept {
+    clipWorldStack_.clear();
+    clipIndexStack_.clear();
 }
 
 void Renderer2D::drawNineSlice(const NineSliceDesc& desc) {
@@ -664,6 +1080,33 @@ void Renderer2D::drawCircle(Vec2 center, float radius, Color color, std::uint32_
         const Vec2 p1{center.x + std::cos(a1) * radius, center.y + std::sin(a1) * radius};
         drawLine(p0, p1, 2.0f, color, layer, depth);
     }
+}
+
+Vec2 Renderer2D::measureText(std::string_view text, float pixelScale) noexcept {
+    if (text.empty()) {
+        return {0.0f, 0.0f};
+    }
+    const float scale = std::max(1.0f, pixelScale);
+    const float advanceX = 6.0f * scale;
+    const float lineAdvanceY = 9.0f * scale;
+    const float glyphW = 5.0f * scale;
+    const float glyphH = 7.0f * scale;
+
+    float curX = 0.0f;
+    float maxX = 0.0f;
+    int lines = 1;
+    for (char ch : text) {
+        if (ch == '\n') {
+            maxX = std::max(maxX, curX > 0.0f ? (curX - scale) : 0.0f);
+            curX = 0.0f;
+            ++lines;
+        } else {
+            curX += advanceX;
+        }
+    }
+    maxX = std::max(maxX, curX > 0.0f ? std::max(glyphW, curX - scale) : 0.0f);
+    const float totalH = (lines <= 1) ? glyphH : (static_cast<float>(lines - 1) * lineAdvanceY + glyphH);
+    return {maxX, totalH};
 }
 
 void Renderer2D::drawText(std::string_view text, Vec2 topLeft, float pixelScale, Color color,
@@ -757,6 +1200,27 @@ Result<void> Renderer2D::flushBatch() {
     return Result<void>::ok();
 }
 
+Result<void> Renderer2D::flushSdfBatch() {
+    const std::uint32_t quadCount = static_cast<std::uint32_t>(sdfBatchVertices_.size() / 4u);
+    if (quadCount == 0u) {
+        return Result<void>::ok();
+    }
+
+    auto vbRes = device_.updateBuffer(sdfVertexBuffer_, 0, sdfBatchVertices_.data(),
+                                      sdfBatchVertices_.size() * sizeof(SdfVertex));
+    if (!vbRes) {
+        return vbRes;
+    }
+
+    device_.setVertexBuffer(sdfVertexBuffer_, sizeof(SdfVertex));
+    device_.setIndexBuffer(indexBuffer_);
+    device_.drawIndexed(quadCount * 6u, 0, 0);
+
+    ++stats_.batchFlushes;
+    sdfBatchVertices_.clear();
+    return Result<void>::ok();
+}
+
 Result<void> Renderer2D::endScene() {
     manageDeviceFrame_ = true;
     return endPass();
@@ -770,38 +1234,57 @@ Result<void> Renderer2D::endPass() {
     Clock phaseClock;
 
     const std::size_t qSize = queue_.size();
-    sortItems_.resize(qSize);
+    const std::size_t sSize = sdfQueue_.size();
+    const std::size_t totalItems = qSize + sSize;
+    sortItems_.resize(totalItems);
+
     if (activeSortMode_ == SortMode::LayerAndTexture) {
         for (std::size_t i = 0; i < qSize; ++i) {
             const auto& q = queue_[i];
             const std::uint64_t layerBits = static_cast<std::uint64_t>(static_cast<std::uint16_t>(
                 static_cast<std::int32_t>(q.layer) + 32768));
-            const std::uint64_t texBits = static_cast<std::uint64_t>(q.textureId & 0xFFFFu);
+            const std::uint64_t texBits = static_cast<std::uint64_t>((q.textureId + 1u) & 0xFFFFu);
             sortItems_[i] = SortItem{(layerBits << 48u) | (texBits << 32u) | q.submissionIndex,
-                                     static_cast<std::uint32_t>(i)};
+                                     static_cast<std::uint32_t>(i), false};
+        }
+        for (std::size_t i = 0; i < sSize; ++i) {
+            const auto& s = sdfQueue_[i];
+            const std::uint64_t layerBits = static_cast<std::uint64_t>(static_cast<std::uint16_t>(
+                static_cast<std::int32_t>(s.layer) + 32768));
+            sortItems_[qSize + i] = SortItem{(layerBits << 48u) | s.submissionIndex,
+                                             static_cast<std::uint32_t>(i), true};
         }
         std::sort(sortItems_.begin(), sortItems_.end(), [](const SortItem& a, const SortItem& b) {
             return a.key < b.key;
         });
     } else if (activeSortMode_ == SortMode::LayerAndDepth) {
         for (std::size_t i = 0; i < qSize; ++i) {
-            sortItems_[i] = SortItem{0u, static_cast<std::uint32_t>(i)};
+            sortItems_[i] = SortItem{0u, static_cast<std::uint32_t>(i), false};
+        }
+        for (std::size_t i = 0; i < sSize; ++i) {
+            sortItems_[qSize + i] = SortItem{0u, static_cast<std::uint32_t>(i), true};
         }
         std::sort(sortItems_.begin(), sortItems_.end(), [&](const SortItem& a, const SortItem& b) {
-            const auto& qa = queue_[a.index];
-            const auto& qb = queue_[b.index];
-            if (qa.layer != qb.layer) {
-                return qa.layer < qb.layer;
-            }
-            if (qa.depth != qb.depth) {
-                return qa.depth < qb.depth;
-            }
-            return qa.submissionIndex < qb.submissionIndex;
+            const std::int16_t la = a.isSdf ? sdfQueue_[a.index].layer : queue_[a.index].layer;
+            const std::int16_t lb = b.isSdf ? sdfQueue_[b.index].layer : queue_[b.index].layer;
+            if (la != lb) return la < lb;
+            const float da = a.isSdf ? sdfQueue_[a.index].depth : queue_[a.index].depth;
+            const float db = b.isSdf ? sdfQueue_[b.index].depth : queue_[b.index].depth;
+            if (da != db) return da < db;
+            const std::uint32_t sa = a.isSdf ? sdfQueue_[a.index].submissionIndex : queue_[a.index].submissionIndex;
+            const std::uint32_t sb = b.isSdf ? sdfQueue_[b.index].submissionIndex : queue_[b.index].submissionIndex;
+            return sa < sb;
         });
     } else {
         for (std::size_t i = 0; i < qSize; ++i) {
-            sortItems_[i] = SortItem{i, static_cast<std::uint32_t>(i)};
+            sortItems_[i] = SortItem{queue_[i].submissionIndex, static_cast<std::uint32_t>(i), false};
         }
+        for (std::size_t i = 0; i < sSize; ++i) {
+            sortItems_[qSize + i] = SortItem{sdfQueue_[i].submissionIndex, static_cast<std::uint32_t>(i), true};
+        }
+        std::sort(sortItems_.begin(), sortItems_.end(), [](const SortItem& a, const SortItem& b) {
+            return a.key < b.key;
+        });
     }
     stats_.cpuSortMs = phaseClock.tick() * 1000.0;
 
@@ -827,14 +1310,62 @@ Result<void> Renderer2D::endPass() {
     const float vpH = static_cast<float>(std::max(1u, device_.swapchainHeight()));
     device_.setViewport(0.0f, 0.0f, vpW, vpH);
     device_.setScissor(0, 0, device_.swapchainWidth(), device_.swapchainHeight());
-    device_.setPipeline(activeBlendMode_ == RHI::BlendMode::Additive ? additivePipeline_
-                                                                     : alphaPipeline_);
+    const RHI::PipelineHandle spritePso =
+        (activeBlendMode_ == RHI::BlendMode::Additive) ? additivePipeline_ : alphaPipeline_;
+    bool usingSdfPso = false;
+    device_.setPipeline(spritePso);
     device_.setConstantBuffer(0, cameraCBuffer_);
 
     batchVertices_.clear();
+    sdfBatchVertices_.clear();
     batchTextures_.clear();
+    std::int32_t activeClip = -1;
+
+    auto applyClip = [&](std::int32_t nextClip) -> Result<void> {
+        if (nextClip == activeClip) return Result<void>::ok();
+        if (auto r = flushBatch(); !r) return r;
+        if (auto r = flushSdfBatch(); !r) return r;
+        activeClip = nextClip;
+        if (activeClip < 0 || static_cast<std::size_t>(activeClip) >= clipRects_.size()) {
+            device_.setScissor(0, 0, device_.swapchainWidth(), device_.swapchainHeight());
+        } else {
+            const auto& sc = clipRects_[static_cast<std::size_t>(activeClip)];
+            device_.setScissor(sc.x, sc.y, sc.width, sc.height);
+        }
+        return Result<void>::ok();
+    };
 
     for (const SortItem& item : sortItems_) {
+        const std::int32_t itemClip = item.isSdf ? sdfQueue_[item.index].clipIndex
+                                                : queue_[item.index].clipIndex;
+        if (itemClip != activeClip) {
+            if (auto r = applyClip(itemClip); !r) return r;
+        }
+
+        if (item.isSdf) {
+            if (!usingSdfPso) {
+                if (auto r = flushBatch(); !r) return r;
+                device_.setPipeline(sdfPipeline_);
+                device_.setConstantBuffer(0, cameraCBuffer_);
+                usingSdfPso = true;
+            }
+            if ((sdfBatchVertices_.size() / 4u) >= 4096u) {
+                if (auto r = flushSdfBatch(); !r) return r;
+            }
+            const auto& s = sdfQueue_[item.index];
+            for (int c = 0; c < 4; ++c) {
+                sdfBatchVertices_.push_back(s.vertices[c]);
+            }
+            continue;
+        }
+
+        if (usingSdfPso) {
+            if (auto r = flushSdfBatch(); !r) return r;
+            device_.setPipeline(spritePso);
+            device_.setConstantBuffer(0, cameraCBuffer_);
+            usingSdfPso = false;
+        }
+
         const auto& q = queue_[item.index];
         bool needsFlush = (batchVertices_.size() / 4u) >= kMaxSpritesPerBatch;
         std::uint32_t slot = 0;
@@ -859,16 +1390,14 @@ Result<void> Renderer2D::endPass() {
             v.pos[1] = q.corners[c].y;
             v.uv[0] = q.uvs[c].x;
             v.uv[1] = q.uvs[c].y;
-            v.colorRgba = q.colorRgba;
+            v.colorRgba = q.colorsRgba[c];
             v.texSlotAndSampler = packedTex;
             batchVertices_.push_back(v);
         }
     }
 
-    auto lastFlush = flushBatch();
-    if (!lastFlush) {
-        return lastFlush;
-    }
+    if (auto r = flushBatch(); !r) return r;
+    if (auto r = flushSdfBatch(); !r) return r;
 
     device_.endRenderPass();
     if (manageDeviceFrame_) {
@@ -880,7 +1409,7 @@ Result<void> Renderer2D::endPass() {
 
     stats_.cpuBatchEncodeMs = phaseClock.tick() * 1000.0;
     const auto rhiStats = device_.stats();
-    stats_.spritesSubmitted = queue_.size();
+    stats_.spritesSubmitted = totalItems;
     stats_.drawCalls = rhiStats.drawCalls;
     stats_.verticesSubmitted = rhiStats.verticesSubmitted;
     stats_.trianglesSubmitted = (rhiStats.indicesSubmitted / 3u);

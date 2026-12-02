@@ -21,6 +21,7 @@ void InputSystem::reset() noexcept {
     scrollDeltaY_ = 0.0f;
     hasMousePosition_ = false;
     totalEventsProcessed_ = 0;
+    textCodepoints_.clear();
 }
 
 void InputSystem::beginFrame() noexcept {
@@ -30,6 +31,7 @@ void InputSystem::beginFrame() noexcept {
     mouseDeltaY_ = 0.0f;
     scrollDeltaX_ = 0.0f;
     scrollDeltaY_ = 0.0f;
+    textCodepoints_.clear();
 }
 
 void InputSystem::processEvent(const PlatformEvent& event) noexcept {
@@ -85,6 +87,12 @@ void InputSystem::processEvent(const PlatformEvent& event) noexcept {
     case PlatformEventType::MouseScrolled: {
         scrollDeltaX_ += event.data.mouseScroll.deltaX;
         scrollDeltaY_ += event.data.mouseScroll.deltaY;
+        break;
+    }
+    case PlatformEventType::TextInput: {
+        if (event.data.text.codepoint >= 32u) {
+            textCodepoints_.push_back(event.data.text.codepoint);
+        }
         break;
     }
     case PlatformEventType::WindowFocusChanged: {
