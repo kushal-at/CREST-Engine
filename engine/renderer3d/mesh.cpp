@@ -796,7 +796,8 @@ bool decodeBase64(std::string_view input, std::vector<std::uint8_t>& out) {
     out.reserve((input.size() * 3u) / 4u + 4u);
     int val = 0;
     int valb = -8;
-    for (unsigned char c : input) {
+    for (char rawC : input) {
+        const auto c = static_cast<unsigned char>(rawC);
         if (c == '=') break;
         if (std::isspace(c)) continue;
         const int d = valOf(c);

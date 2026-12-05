@@ -164,11 +164,11 @@ public:
 
         eglDisplay_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         if (eglDisplay_ == EGL_NO_DISPLAY) {
-            return Result<void>::err(ErrorCode::GpuFailure, "eglGetDisplay failed");
+            return Result<void>::err(ErrorCode::PlatformFailure, "eglGetDisplay failed");
         }
         if (eglInitialize(eglDisplay_, nullptr, nullptr) != EGL_TRUE) {
             eglDisplay_ = EGL_NO_DISPLAY;
-            return Result<void>::err(ErrorCode::GpuFailure, "eglInitialize failed");
+            return Result<void>::err(ErrorCode::PlatformFailure, "eglInitialize failed");
         }
 
         const EGLint surfaceBits = (nativeWindow_ != nullptr)
@@ -189,14 +189,14 @@ public:
         if (eglChooseConfig(eglDisplay_, cfgAttribs, &eglConfig_, 1, &numConfigs) != EGL_TRUE ||
             numConfigs < 1) {
             destroyEgl();
-            return Result<void>::err(ErrorCode::GpuFailure, "No suitable EGL ES 3.0 config found");
+            return Result<void>::err(ErrorCode::PlatformFailure, "No suitable EGL ES 3.0 config found");
         }
 
         const EGLint ctxAttribs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
         eglContext_ = eglCreateContext(eglDisplay_, eglConfig_, EGL_NO_CONTEXT, ctxAttribs);
         if (eglContext_ == EGL_NO_CONTEXT) {
             destroyEgl();
-            return Result<void>::err(ErrorCode::GpuFailure, "eglCreateContext (ES 3.0) failed");
+            return Result<void>::err(ErrorCode::PlatformFailure, "eglCreateContext (ES 3.0) failed");
         }
 
         // Always keep a tiny 1x1 Pbuffer as fallback when native ANativeWindow is temporarily absent.
@@ -276,7 +276,7 @@ public:
         GLuint buf = 0;
         glGenBuffers(1, &buf);
         if (buf == 0) {
-            return Result<BufferHandle>::err(ErrorCode::GpuFailure, "glGenBuffers failed");
+            return Result<BufferHandle>::err(ErrorCode::PlatformFailure, "glGenBuffers failed");
         }
         glBindBuffer(target, buf);
         glBufferData(target, static_cast<GLsizeiptr>(desc.sizeBytes), desc.initialData,
@@ -365,7 +365,7 @@ public:
 
         glGenTextures(1, &entry.glTexture);
         if (entry.glTexture == 0) {
-            return Result<TextureHandle>::err(ErrorCode::GpuFailure, "glGenTextures failed");
+            return Result<TextureHandle>::err(ErrorCode::PlatformFailure, "glGenTextures failed");
         }
         glBindTexture(GL_TEXTURE_2D, entry.glTexture);
         const GLint filter = (desc.filter == FilterMode::Linear && !entry.isDepth) ? GL_LINEAR : GL_NEAREST;
@@ -449,19 +449,19 @@ public:
         const std::string& psSrc = !desc.glslPixelSource.empty() ? desc.glslPixelSource : desc.pixelSource;
         if (vsSrc.find("#version") == std::string::npos || psSrc.find("#version") == std::string::npos) {
             return Result<ShaderHandle>::err(
-                ErrorCode::ShaderCompileFailed,
+                ErrorCode::InternalError,
                 "OpenGL ES 3.0 requires GLSL ES 3.00 shader sources (missing glslVertexSource / #version 300 es)");
         }
 
         GLuint vs = 0;
         if (const std::string err = compileShaderStage(GL_VERTEX_SHADER, vsSrc, vs); !err.empty()) {
-            return Result<ShaderHandle>::err(ErrorCode::ShaderCompileFailed,
+            return Result<ShaderHandle>::err(ErrorCode::InternalError,
                                              "GLSL ES vertex shader compile error: " + err);
         }
         GLuint ps = 0;
         if (const std::string err = compileShaderStage(GL_FRAGMENT_SHADER, psSrc, ps); !err.empty()) {
             glDeleteShader(vs);
-            return Result<ShaderHandle>::err(ErrorCode::ShaderCompileFailed,
+            return Result<ShaderHandle>::err(ErrorCode::InternalError,
                                              "GLSL ES fragment shader compile error: " + err);
         }
 
@@ -480,7 +480,7 @@ public:
             std::string logStr(static_cast<std::size_t>(std::max(logLen, 1)), '\0');
             glGetProgramInfoLog(prog, logLen, nullptr, logStr.data());
             glDeleteProgram(prog);
-            return Result<ShaderHandle>::err(ErrorCode::ShaderCompileFailed,
+            return Result<ShaderHandle>::err(ErrorCode::InternalError,
                                              "GLSL ES program link error: " + logStr);
         }
 
@@ -791,7 +791,7 @@ private:
                                              WINDOW_FORMAT_RGBA_8888);
             windowSurface_ = eglCreateWindowSurface(eglDisplay_, eglConfig_, anw, nullptr);
             if (windowSurface_ == EGL_NO_SURFACE) {
-                return Result<void>::err(ErrorCode::GpuFailure, "eglCreateWindowSurface failed");
+                return Result<void>::err(ErrorCode::PlatformFailure, "eglCreateWindowSurface failed");
             }
             activeSurface_ = windowSurface_;
         } else {
@@ -799,7 +799,7 @@ private:
         }
 
         if (eglMakeCurrent(eglDisplay_, activeSurface_, activeSurface_, eglContext_) != EGL_TRUE) {
-            return Result<void>::err(ErrorCode::GpuFailure, "eglMakeCurrent failed");
+            return Result<void>::err(ErrorCode::PlatformFailure, "eglMakeCurrent failed");
         }
         eglSwapInterval(eglDisplay_, vsync_ ? 1 : 0);
         return Result<void>::ok();

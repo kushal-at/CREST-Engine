@@ -707,12 +707,12 @@ void applyMasterFx(const MasterFxDesc& fx,
         std::array<Comb, 8> combsL{}, combsR{};
         std::array<Allpass, 4> apsL{}, apsR{};
         for (std::size_t c = 0; c < 8; ++c) {
-            combsL[c].buf.assign(std::max<std::size_t>(32u, static_cast<std::size_t>(kCombTunings[c] * scale)), 0.0f);
-            combsR[c].buf.assign(std::max<std::size_t>(32u, static_cast<std::size_t>((kCombTunings[c] + 23u) * scale)), 0.0f);
+            combsL[c].buf.assign(std::max<std::size_t>(32u, static_cast<std::size_t>(static_cast<float>(kCombTunings[c]) * scale)), 0.0f);
+            combsR[c].buf.assign(std::max<std::size_t>(32u, static_cast<std::size_t>(static_cast<float>(kCombTunings[c] + 23u) * scale)), 0.0f);
         }
         for (std::size_t a = 0; a < 4; ++a) {
-            apsL[a].buf.assign(std::max<std::size_t>(16u, static_cast<std::size_t>(kAllpassTunings[a] * scale)), 0.0f);
-            apsR[a].buf.assign(std::max<std::size_t>(16u, static_cast<std::size_t>((kAllpassTunings[a] + 23u) * scale)), 0.0f);
+            apsL[a].buf.assign(std::max<std::size_t>(16u, static_cast<std::size_t>(static_cast<float>(kAllpassTunings[a]) * scale)), 0.0f);
+            apsR[a].buf.assign(std::max<std::size_t>(16u, static_cast<std::size_t>(static_cast<float>(kAllpassTunings[a] + 23u) * scale)), 0.0f);
         }
 
         for (std::size_t i = 0; i < bufL.size(); ++i) {

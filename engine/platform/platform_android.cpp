@@ -136,12 +136,9 @@ public:
     std::uint32_t height() const noexcept override { return height_; }
     float dpiScale() const noexcept override { return dpiScale_; }
     bool shouldClose() const noexcept override { return shouldClose_; }
-    bool isFocused() const noexcept override { return focused_; }
-    bool isMinimized() const noexcept override { return minimized_; }
-    WindowMode mode() const noexcept override { return WindowMode::Fullscreen; }
-
-    void setTitle(std::string_view title) override { title_.assign(title); }
     void requestClose() noexcept override { shouldClose_ = true; }
+    void setTitle(const std::string& title) override { title_ = title; }
+    Result<void> setMode(WindowMode /*mode*/) override { return Result<void>::ok(); }
     void* nativeHandle() const noexcept override { return nativeWindow_; }
 
     void setNativeWindow(ANativeWindow* win) noexcept {
@@ -149,9 +146,6 @@ public:
         if (win != nullptr) {
             width_ = static_cast<std::uint32_t>(std::max(1, ANativeWindow_getWidth(win)));
             height_ = static_cast<std::uint32_t>(std::max(1, ANativeWindow_getHeight(win)));
-            minimized_ = false;
-        } else {
-            minimized_ = true;
         }
     }
 
@@ -172,9 +166,6 @@ public:
         }
     }
 
-    void setFocused(bool focused) noexcept { focused_ = focused; }
-    void setMinimized(bool minimized) noexcept { minimized_ = minimized; }
-
 private:
     android_app* app_ = nullptr;
     ANativeWindow* nativeWindow_ = nullptr;
@@ -183,8 +174,6 @@ private:
     std::uint32_t height_ = 720;
     float dpiScale_ = 1.0f;
     bool shouldClose_ = false;
-    bool focused_ = true;
-    bool minimized_ = false;
 };
 
 class AndroidPlatform final : public IPlatform {
@@ -208,7 +197,8 @@ public:
         }
     }
 
-    std::string_view backendName() const noexcept override { return "Android"; }
+    const char* backendName() const noexcept override { return "Android"; }
+    bool isHeadless() const noexcept override { return false; }
 
     Result<std::unique_ptr<IWindow>> createWindow(const WindowDesc& desc) override {
         if (app_ == nullptr) {
@@ -262,6 +252,10 @@ public:
 
         outEvents.insert(outEvents.end(), queuedEvents_.begin(), queuedEvents_.end());
         queuedEvents_.clear();
+    }
+
+    void pushSyntheticEvent(const PlatformEvent& event) override {
+        queuedEvents_.push_back(event);
     }
 
     std::vector<MonitorInfo> enumerateMonitors() const override {
@@ -352,9 +346,6 @@ private:
             break;
         }
         case APP_CMD_GAINED_FOCUS: {
-            if (window_ != nullptr) {
-                window_->setFocused(true);
-            }
             PlatformEvent ev{};
             ev.type = PlatformEventType::WindowFocusChanged;
             ev.timestampNs = ts;
@@ -363,9 +354,6 @@ private:
             break;
         }
         case APP_CMD_LOST_FOCUS: {
-            if (window_ != nullptr) {
-                window_->setFocused(false);
-            }
             PlatformEvent ev{};
             ev.type = PlatformEventType::WindowFocusChanged;
             ev.timestampNs = ts;
@@ -374,9 +362,6 @@ private:
             break;
         }
         case APP_CMD_PAUSE: {
-            if (window_ != nullptr) {
-                window_->setMinimized(true);
-            }
             PlatformEvent ev{};
             ev.type = PlatformEventType::AppSuspended;
             ev.timestampNs = ts;
@@ -384,9 +369,6 @@ private:
             break;
         }
         case APP_CMD_RESUME: {
-            if (window_ != nullptr) {
-                window_->setMinimized(false);
-            }
             PlatformEvent ev{};
             ev.type = PlatformEventType::AppResumed;
             ev.timestampNs = ts;

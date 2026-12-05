@@ -33,7 +33,10 @@ std::int32_t DeterministicRng::rangeInt(std::int32_t minInclusive,
     if (maxInclusive <= minInclusive) {
         return minInclusive;
     }
-    const std::uint64_t span = static_cast<std::uint64_t>(maxInclusive - minInclusive) + 1ULL;
+    const std::uint64_t span =
+        static_cast<std::uint64_t>(static_cast<std::int64_t>(maxInclusive) -
+                                   static_cast<std::int64_t>(minInclusive)) +
+        1ULL;
     return minInclusive + static_cast<std::int32_t>(nextU64() % span);
 }
 
