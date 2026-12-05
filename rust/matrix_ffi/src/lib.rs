@@ -1139,7 +1139,7 @@ pub fn clear_log_callback() -> MatrixResult<()> {
 
 fn to_string_view(s: &str) -> sys::MatrixStringView {
     sys::MatrixStringView {
-        ptr: s.as_ptr() as *const i8,
+        ptr: s.as_ptr().cast::<std::ffi::c_char>(),
         len: s.len(),
     }
 }

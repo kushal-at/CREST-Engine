@@ -365,7 +365,7 @@ private:
 
 } // namespace
 
-int main(int argc, char** argv) {
+static int matrixPlayerMain(int argc, char** argv) {
     bool headless = false;
     std::uint64_t maxFrames = 0;
     std::string projectPath;
@@ -447,4 +447,10 @@ int main(int argc, char** argv) {
     return 0;
 }
 
-MATRIX_DEFINE_ANDROID_MAIN(main)
+#if !defined(__ANDROID__)
+int main(int argc, char** argv) {
+    return matrixPlayerMain(argc, argv);
+}
+#endif
+
+MATRIX_DEFINE_ANDROID_MAIN(matrixPlayerMain)

@@ -1344,7 +1344,7 @@ private:
 
 } // namespace
 
-int main(int argc, char** argv) {
+static int crestHorizonCityMain(int argc, char** argv) {
     Options opt;
     EngineConfig cfg;
     cfg.appName = "CREST Horizon City";
@@ -1400,4 +1400,10 @@ int main(int argc, char** argv) {
     return app.succeeded() ? 0 : 1;
 }
 
-MATRIX_DEFINE_ANDROID_MAIN(main)
+#if !defined(__ANDROID__)
+int main(int argc, char** argv) {
+    return crestHorizonCityMain(argc, argv);
+}
+#endif
+
+MATRIX_DEFINE_ANDROID_MAIN(crestHorizonCityMain)
