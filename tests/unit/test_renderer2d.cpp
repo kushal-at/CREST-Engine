@@ -8,6 +8,8 @@
 #include "matrix/renderer2d/texture.hpp"
 
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <vector>
 
 MATRIX_TEST(camera2d_projection_and_bounds) {
@@ -299,6 +301,122 @@ MATRIX_TEST(png_encode_decode_and_vfs_assetpack_roundtrip) {
     MATRIX_EXPECT_TRUE(loadedFromVfs.isOk());
     MATRIX_EXPECT_EQ(loadedFromVfs.value().rgbaPixels, src.rgbaPixels);
     Matrix::AssetVFS::clearMounts();
+}
+
+MATRIX_TEST(rhi_null_bounds_and_overflow_checks) {
+    auto dev = Matrix::RHI::createRHIDevice({Matrix::RHI::BackendKind::Null}).value();
+
+    Matrix::RHI::BufferDesc bDesc;
+    bDesc.usage = Matrix::RHI::BufferUsage::Vertex;
+    bDesc.sizeBytes = 64u;
+    bDesc.dynamic = true;
+    const auto buf = dev->createBuffer(bDesc).value();
+
+    const std::uint8_t data[32]{};
+    // Unsigned wraparound offsetBytes + sizeBytes must be caught without wrap
+    const std::size_t wrapOffset = std::numeric_limits<std::size_t>::max() - 16u;
+    MATRIX_EXPECT_TRUE(!dev->updateBuffer(buf, wrapOffset, data, sizeof(data)).isOk());
+    MATRIX_EXPECT_TRUE(dev->updateBuffer(buf, 16u, data, sizeof(data)).isOk());
+    dev->destroyBuffer(buf);
+
+    // Oversized texture dimensions overflowing allocation cap must return InvalidArgument cleanly
+    Matrix::RHI::TextureDesc hugeTex;
+    hugeTex.width = 65536u;
+    hugeTex.height = 65536u;
+    hugeTex.format = Matrix::RHI::TextureFormat::RGBA8Unorm;
+    MATRIX_EXPECT_TRUE(!dev->createTexture(hugeTex).isOk());
+}
+
+MATRIX_TEST(image_loader_bmp_intmin_png_trns_and_adam7) {
+    // 1. Malformed BMP with INT32_MIN height must fail cleanly instead of UB negating rawH
+    std::vector<std::uint8_t> badBmp(64u, 0u);
+    badBmp[0] = 'B'; badBmp[1] = 'M';
+    badBmp[10] = 54u;
+    badBmp[14] = 40u;
+    badBmp[18] = 1u;  // width = 1
+    badBmp[25] = 0x80u; // rawH = INT32_MIN (0x80000000 LE)
+    badBmp[26] = 1u;  // planes = 1
+    badBmp[28] = 24u; // 24 bpp
+    MATRIX_EXPECT_TRUE(!Matrix::ImageLoader::loadFromMemory(badBmp.data(), badBmp.size()).isOk());
+
+    // Helper to build valid PNG bytes with optional tRNS chunk
+    auto makePng = [](std::uint32_t w,
+                      std::uint32_t h,
+                      std::uint8_t bitDepth,
+                      std::uint8_t colorType,
+                      std::uint8_t interlace,
+                      const std::vector<std::uint8_t>& rawScanlines,
+                      const std::vector<std::uint8_t>& trns) {
+        auto crc32Fn = [](const std::uint8_t* d, std::size_t n) -> std::uint32_t {
+            std::uint32_t c = 0xffffffffu;
+            for (std::size_t i = 0; i < n; ++i) {
+                c ^= d[i];
+                for (int b = 0; b < 8; ++b) c = (c & 1u) ? ((c >> 1u) ^ 0xedb88320u) : (c >> 1u);
+            }
+            return c ^ 0xffffffffu;
+        };
+        auto appendBE = [](std::vector<std::uint8_t>& v, std::uint32_t x) {
+            v.push_back(static_cast<std::uint8_t>((x >> 24u) & 0xffu));
+            v.push_back(static_cast<std::uint8_t>((x >> 16u) & 0xffu));
+            v.push_back(static_cast<std::uint8_t>((x >> 8u) & 0xffu));
+            v.push_back(static_cast<std::uint8_t>(x & 0xffu));
+        };
+        auto addChunk = [&](std::vector<std::uint8_t>& out, const char tag[4], const std::vector<std::uint8_t>& data) {
+            appendBE(out, static_cast<std::uint32_t>(data.size()));
+            const std::size_t tagOff = out.size();
+            out.insert(out.end(), tag, tag + 4);
+            out.insert(out.end(), data.begin(), data.end());
+            appendBE(out, crc32Fn(out.data() + tagOff, 4u + data.size()));
+        };
+
+        std::vector<std::uint8_t> zlib;
+        zlib.push_back(0x78u); zlib.push_back(0x01u);
+        zlib.push_back(0x01u);
+        const std::uint16_t len = static_cast<std::uint16_t>(rawScanlines.size());
+        const std::uint16_t nlen = static_cast<std::uint16_t>(~len);
+        zlib.push_back(static_cast<std::uint8_t>(len & 0xffu));
+        zlib.push_back(static_cast<std::uint8_t>(len >> 8u));
+        zlib.push_back(static_cast<std::uint8_t>(nlen & 0xffu));
+        zlib.push_back(static_cast<std::uint8_t>(nlen >> 8u));
+        zlib.insert(zlib.end(), rawScanlines.begin(), rawScanlines.end());
+        std::uint32_t s1 = 1u, s2 = 0u;
+        for (std::uint8_t byte : rawScanlines) {
+            s1 = (s1 + byte) % 65521u;
+            s2 = (s2 + s1) % 65521u;
+        }
+        appendBE(zlib, (s2 << 16u) | s1);
+
+        std::vector<std::uint8_t> png = {0x89u,'P','N','G',0x0Du,0x0Au,0x1Au,0x0Au};
+        std::vector<std::uint8_t> ihdr;
+        appendBE(ihdr, w); appendBE(ihdr, h);
+        ihdr.push_back(bitDepth); ihdr.push_back(colorType);
+        ihdr.push_back(0u); ihdr.push_back(0u); ihdr.push_back(interlace);
+        addChunk(png, "IHDR", ihdr);
+        if (!trns.empty()) addChunk(png, "tRNS", trns);
+        addChunk(png, "IDAT", zlib);
+        addChunk(png, "IEND", {});
+        return png;
+    };
+
+    // 2. 1-bit grayscale 2x1 PNG with tRNS sample=1 (bit0=1 transparent, bit1=0 opaque)
+    const auto gray1Png = makePng(2u, 1u, 1u, 0u, 0u, {0u, 0x80u}, {0u, 1u});
+    const auto gray1Res = Matrix::ImageLoader::loadFromMemory(gray1Png.data(), gray1Png.size());
+    MATRIX_EXPECT_TRUE(gray1Res.isOk());
+    MATRIX_EXPECT_EQ(gray1Res.value().rgbaPixels[3], static_cast<std::uint8_t>(0u));
+    MATRIX_EXPECT_EQ(gray1Res.value().rgbaPixels[7], static_cast<std::uint8_t>(255u));
+
+    // 3. Interlaced Adam7 2x2 RGBA PNG: pass0=(0,0) red, pass5=(1,0) green, pass6=(0,1)&(1,1) blue/white
+    std::vector<std::uint8_t> adam7Raw = {
+        0u, 255u,0u,0u,255u,                // pass 0: (0,0)
+        0u, 0u,255u,0u,255u,                // pass 5: (1,0)
+        0u, 0u,0u,255u,255u, 255u,255u,255u,255u // pass 6: (0,1), (1,1)
+    };
+    const auto adam7Png = makePng(2u, 2u, 8u, 6u, 1u, adam7Raw, {});
+    const auto adam7Res = Matrix::ImageLoader::loadFromMemory(adam7Png.data(), adam7Png.size());
+    MATRIX_EXPECT_TRUE(adam7Res.isOk());
+    MATRIX_EXPECT_EQ(adam7Res.value().rgbaPixels[0], static_cast<std::uint8_t>(255u)); // (0,0) R
+    MATRIX_EXPECT_EQ(adam7Res.value().rgbaPixels[5], static_cast<std::uint8_t>(255u)); // (1,0) G
+    MATRIX_EXPECT_EQ(adam7Res.value().rgbaPixels[10], static_cast<std::uint8_t>(255u)); // (0,1) B
 }
 
 int main() {

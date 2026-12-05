@@ -72,6 +72,83 @@ MATRIX_TEST(action_mapping_and_rebinding) {
     MATRIX_EXPECT_TRUE(input.isActionPressed("Jump"));
 }
 
+MATRIX_TEST(multitouch_tracking_and_lifecycle_reset) {
+    Matrix::InputSystem input;
+    input.beginFrame();
+
+    Matrix::PlatformEvent t1Down{};
+    t1Down.type = Matrix::PlatformEventType::TouchDown;
+    t1Down.data.touch = {0, 120.0f, 540.0f, 0.9f};
+    input.processEvent(t1Down);
+
+    Matrix::PlatformEvent t2Down{};
+    t2Down.type = Matrix::PlatformEventType::TouchDown;
+    t2Down.data.touch = {4, 1100.0f, 600.0f, 1.0f};
+    input.processEvent(t2Down);
+
+    MATRIX_EXPECT_TRUE(input.hasAnyTouchInput());
+    MATRIX_EXPECT_EQ(input.activeTouchCount(), static_cast<std::size_t>(2));
+
+    const auto* p1 = input.findTouch(0);
+    const auto* p2 = input.findTouch(4);
+    MATRIX_EXPECT_TRUE(p1 != nullptr && p1->pressedThisFrame && p1->active);
+    MATRIX_EXPECT_TRUE(p2 != nullptr && p2->pressedThisFrame && p2->active);
+
+    input.beginFrame();
+    Matrix::PlatformEvent t1Move{};
+    t1Move.type = Matrix::PlatformEventType::TouchMoved;
+    t1Move.data.touch = {0, 145.0f, 535.0f, 0.95f};
+    input.processEvent(t1Move);
+
+    p1 = input.findTouch(0);
+    MATRIX_EXPECT_TRUE(p1 != nullptr && !p1->pressedThisFrame && p1->active);
+    MATRIX_EXPECT_EQ(p1->deltaX, 25.0f);
+    MATRIX_EXPECT_EQ(p1->deltaY, -5.0f);
+
+    Matrix::PlatformEvent t2Up{};
+    t2Up.type = Matrix::PlatformEventType::TouchUp;
+    t2Up.data.touch = {4, 1100.0f, 600.0f, 0.0f};
+    input.processEvent(t2Up);
+    MATRIX_EXPECT_EQ(input.activeTouchCount(), static_cast<std::size_t>(1));
+
+    p2 = input.findTouch(4);
+    MATRIX_EXPECT_TRUE(p2 != nullptr && !p2->active && p2->releasedThisFrame);
+
+    input.beginFrame();
+    MATRIX_EXPECT_TRUE(input.findTouch(4) == nullptr);
+
+    Matrix::PlatformEvent pauseEv{};
+    pauseEv.type = Matrix::PlatformEventType::AppSuspended;
+    input.processEvent(pauseEv);
+    MATRIX_EXPECT_EQ(input.activeTouchCount(), static_cast<std::size_t>(0));
+}
+
+MATRIX_TEST(gamepad_buttons_axes_and_action_binding) {
+    Matrix::InputSystem input;
+    input.bindAction("Throttle", Matrix::InputBinding::fromGamepad(Matrix::GamepadButton::A));
+    input.beginFrame();
+
+    Matrix::PlatformEvent btnDown{};
+    btnDown.type = Matrix::PlatformEventType::GamepadButtonDown;
+    btnDown.data.gamepad.button = Matrix::GamepadButton::A;
+    input.processEvent(btnDown);
+
+    Matrix::PlatformEvent axisEv{};
+    axisEv.type = Matrix::PlatformEventType::GamepadAxisMoved;
+    axisEv.data.gamepad.axis = Matrix::GamepadAxis::LeftX;
+    axisEv.data.gamepad.value = -0.65f;
+    input.processEvent(axisEv);
+
+    MATRIX_EXPECT_TRUE(input.hasGamepadInput());
+    MATRIX_EXPECT_TRUE(input.isGamepadButtonPressed(Matrix::GamepadButton::A));
+    MATRIX_EXPECT_TRUE(input.isActionPressed("Throttle"));
+    MATRIX_EXPECT_TRUE(input.gamepadAxis(Matrix::GamepadAxis::LeftX) < -0.6f);
+
+    input.beginFrame();
+    MATRIX_EXPECT_TRUE(!input.isGamepadButtonPressed(Matrix::GamepadButton::A));
+    MATRIX_EXPECT_TRUE(input.isActionDown("Throttle"));
+}
+
 int main() {
     return MatrixTest::runAll("matrix_unit_input");
 }

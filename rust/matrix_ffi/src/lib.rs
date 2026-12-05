@@ -13,7 +13,7 @@ use std::slice;
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub const EXPECTED_ABI_MAJOR: u32 = 1;
-pub const EXPECTED_ABI_MINOR: u32 = 4;
+pub const EXPECTED_ABI_MINOR: u32 = 5;
 
 pub mod sys {
     use std::ffi::{c_char, c_void};
@@ -192,6 +192,7 @@ pub mod sys {
         pub rb3d_half_z: f32,
         pub rb3d_radius: f32,
         pub rb3d_is_trigger: bool,
+        pub sprite_uv: [f32; 4],
     }
 
     impl Default for MatrixEntityInfoC {
@@ -297,6 +298,15 @@ pub mod sys {
             entity_index: u32,
             entity_generation: u32,
             texture_path: MatrixStringView,
+        ) -> MatrixStatus;
+        pub fn matrix_scene_set_sprite_uv(
+            engine: MatrixEngineHandle,
+            entity_index: u32,
+            entity_generation: u32,
+            u: f32,
+            v: f32,
+            w: f32,
+            h: f32,
         ) -> MatrixStatus;
         pub fn matrix_scene_set_rigidbody(
             engine: MatrixEngineHandle,
@@ -454,6 +464,20 @@ pub mod sys {
             tile_id: u16,
         ) -> MatrixStatus;
         pub fn matrix_editor_clear_tilemap(engine: MatrixEngineHandle) -> MatrixStatus;
+        pub fn matrix_editor_set_tilemap_tileset(
+            engine: MatrixEngineHandle,
+            texture_path: MatrixStringView,
+            cols: u32,
+            rows: u32,
+        ) -> MatrixStatus;
+        pub fn matrix_editor_load_tilemap_file(
+            engine: MatrixEngineHandle,
+            path: MatrixStringView,
+        ) -> MatrixStatus;
+        pub fn matrix_editor_save_tilemap_file(
+            engine: MatrixEngineHandle,
+            path: MatrixStringView,
+        ) -> MatrixStatus;
         pub fn matrix_editor_render_viewport(
             engine: MatrixEngineHandle,
             width: u32,
@@ -763,6 +787,7 @@ pub enum MeshPrimitive3D {
     Capsule = 3,
     Cylinder = 4,
     ObjAsset = 5,
+    SkinnedGlb = 6,
 }
 
 impl MeshPrimitive3D {
@@ -773,6 +798,7 @@ impl MeshPrimitive3D {
             3 => Self::Capsule,
             4 => Self::Cylinder,
             5 => Self::ObjAsset,
+            6 => Self::SkinnedGlb,
             _ => Self::Cube,
         }
     }
@@ -964,6 +990,7 @@ pub struct EntitySnapshot {
     pub visible: bool,
     pub has_sprite: bool,
     pub texture_path: String,
+    pub sprite_uv: [f32; 4],
     pub rigidbody: Option<RigidBody2DInfo>,
     pub camera: Option<Camera2DInfo>,
     pub tags: Option<u64>,
@@ -1366,6 +1393,7 @@ impl Engine {
                     visible: e.visible,
                     has_sprite: e.has_sprite,
                     texture_path,
+                    sprite_uv: e.sprite_uv,
                     rigidbody,
                     camera,
                     tags: if e.has_tags { Some(e.tags) } else { None },
@@ -1483,6 +1511,26 @@ impl Engine {
                 entity.index,
                 entity.generation,
                 to_string_view(texture_path),
+            )
+        };
+        check_status(status)
+    }
+
+    pub fn set_sprite_uv(
+        &mut self,
+        entity: EntityRef,
+        uv: [f32; 4],
+    ) -> MatrixResult<()> {
+        // SAFETY: `self.handle` is valid.
+        let status = unsafe {
+            sys::matrix_scene_set_sprite_uv(
+                self.handle.as_ptr(),
+                entity.index,
+                entity.generation,
+                uv[0],
+                uv[1],
+                uv[2],
+                uv[3],
             )
         };
         check_status(status)
@@ -1800,6 +1848,40 @@ impl Engine {
     pub fn clear_tilemap(&mut self) -> MatrixResult<()> {
         // SAFETY: `self.handle` is valid.
         let status = unsafe { sys::matrix_editor_clear_tilemap(self.handle.as_ptr()) };
+        check_status(status)
+    }
+
+    pub fn set_tilemap_tileset(
+        &mut self,
+        texture_path: &str,
+        cols: u32,
+        rows: u32,
+    ) -> MatrixResult<()> {
+        // SAFETY: `self.handle` is valid and `texture_path` is borrowed for call duration.
+        let status = unsafe {
+            sys::matrix_editor_set_tilemap_tileset(
+                self.handle.as_ptr(),
+                to_string_view(texture_path),
+                cols,
+                rows,
+            )
+        };
+        check_status(status)
+    }
+
+    pub fn load_tilemap_file(&mut self, path: &str) -> MatrixResult<()> {
+        // SAFETY: `self.handle` is valid and `path` is borrowed for call duration.
+        let status = unsafe {
+            sys::matrix_editor_load_tilemap_file(self.handle.as_ptr(), to_string_view(path))
+        };
+        check_status(status)
+    }
+
+    pub fn save_tilemap_file(&self, path: &str) -> MatrixResult<()> {
+        // SAFETY: `self.handle` is valid and `path` is borrowed for call duration.
+        let status = unsafe {
+            sys::matrix_editor_save_tilemap_file(self.handle.as_ptr(), to_string_view(path))
+        };
         check_status(status)
     }
 

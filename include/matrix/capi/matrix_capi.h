@@ -26,7 +26,7 @@ extern "C" {
 #endif
 
 #define MATRIX_ABI_VERSION_MAJOR 1u
-#define MATRIX_ABI_VERSION_MINOR 4u
+#define MATRIX_ABI_VERSION_MINOR 5u
 #define MATRIX_ABI_VERSION_PATCH 0u
 
 typedef struct MatrixEngineOpaque* MatrixEngineHandle;
@@ -184,6 +184,7 @@ typedef struct MatrixEntityInfoC {
     float rb3d_half_z;
     float rb3d_radius;
     bool rb3d_is_trigger;
+    float sprite_uv[4];
 } MatrixEntityInfoC;
 
 typedef void (*MatrixLogCallback)(MatrixLogLevelC level,
@@ -258,6 +259,13 @@ MATRIX_CAPI_EXPORT MatrixStatus matrix_scene_set_sprite_texture(MatrixEngineHand
                                                                 uint32_t entity_index,
                                                                 uint32_t entity_generation,
                                                                 MatrixStringView texture_path);
+MATRIX_CAPI_EXPORT MatrixStatus matrix_scene_set_sprite_uv(MatrixEngineHandle engine,
+                                                           uint32_t entity_index,
+                                                           uint32_t entity_generation,
+                                                           float u,
+                                                           float v,
+                                                           float w,
+                                                           float h);
 MATRIX_CAPI_EXPORT MatrixStatus matrix_scene_set_rigidbody(MatrixEngineHandle engine,
                                                            uint32_t entity_index,
                                                            uint32_t entity_generation,
@@ -362,6 +370,14 @@ MATRIX_CAPI_EXPORT MatrixStatus matrix_editor_set_tile(MatrixEngineHandle engine
                                                        int32_t ty,
                                                        uint16_t tile_id);
 MATRIX_CAPI_EXPORT MatrixStatus matrix_editor_clear_tilemap(MatrixEngineHandle engine);
+MATRIX_CAPI_EXPORT MatrixStatus matrix_editor_set_tilemap_tileset(MatrixEngineHandle engine,
+                                                                  MatrixStringView texture_path,
+                                                                  uint32_t cols,
+                                                                  uint32_t rows);
+MATRIX_CAPI_EXPORT MatrixStatus matrix_editor_load_tilemap_file(MatrixEngineHandle engine,
+                                                                MatrixStringView path);
+MATRIX_CAPI_EXPORT MatrixStatus matrix_editor_save_tilemap_file(MatrixEngineHandle engine,
+                                                                MatrixStringView path);
 MATRIX_CAPI_EXPORT MatrixStatus matrix_editor_render_viewport(MatrixEngineHandle engine,
                                                               uint32_t width,
                                                               uint32_t height,

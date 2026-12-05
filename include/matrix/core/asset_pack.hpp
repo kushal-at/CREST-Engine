@@ -47,12 +47,17 @@ private:
 };
 
 /// Thread-safe global virtual file system resolving mounted `.matrixpack` archives first
-/// before falling back to local filesystem paths.
+/// before falling back to local filesystem paths and optional platform asset hooks (e.g. Android AAssetManager).
 class AssetVFS {
 public:
+    using FallbackExistsFn = bool (*)(const std::string& path);
+    using FallbackReadFn = Result<std::vector<std::uint8_t>> (*)(const std::string& path,
+                                                                 std::size_t maxBytes);
+
     static Result<void> mountPackFile(const std::string& packPath);
     static Result<void> mountPackMemory(const std::uint8_t* bytes, std::size_t sizeBytes);
     static void clearMounts();
+    static void setFallbackHooks(FallbackExistsFn existsFn, FallbackReadFn readFn) noexcept;
 
     [[nodiscard]] static bool exists(const std::string& path);
     [[nodiscard]] static Result<std::vector<std::uint8_t>> readFile(const std::string& path,

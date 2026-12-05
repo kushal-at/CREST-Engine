@@ -1,7 +1,9 @@
 #include "matrix/core/engine.hpp"
 #include "matrix/core/version.hpp"
 
+#include <chrono>
 #include <cstdio>
+#include <thread>
 
 namespace Matrix {
 
@@ -21,6 +23,12 @@ Result<void> Engine::initialize(const EngineConfig& config, IApplication* app) {
     config_ = config;
     app_ = app;
     shutdownRequested_.store(false, std::memory_order_release);
+    suspended_ = false;
+#if defined(__ANDROID__)
+    hasSurface_ = false;
+#else
+    hasSurface_ = true;
+#endif
     totalFrames_ = 0;
     totalFixedSteps_ = 0;
     lastRawDeltaSeconds_ = 0.0;
@@ -64,6 +72,14 @@ Result<void> Engine::initialize(const EngineConfig& config, IApplication* app) {
         MATRIX_LOG_INFO("Platform", winMsg);
     } else {
         MATRIX_LOG_INFO("Platform", "Running in headless mode (no OS window)");
+    }
+
+    if (window_ && !config_.headless) {
+#if defined(__ANDROID__)
+        hasSurface_ = (window_->nativeHandle() != nullptr);
+#else
+        hasSurface_ = true;
+#endif
     }
 
     input_.reset();
@@ -116,12 +132,41 @@ Result<bool> Engine::step() {
 
         if (ev.type == PlatformEventType::WindowCloseRequested) {
             shutdownRequested_.store(true, std::memory_order_release);
+        } else if (ev.type == PlatformEventType::AppSuspended) {
+            suspended_ = true;
+            if (app_ != nullptr) {
+                app_->onAppPause(*this);
+            }
+        } else if (ev.type == PlatformEventType::AppResumed) {
+            suspended_ = false;
+            pacer_.reset();
+            if (app_ != nullptr) {
+                app_->onAppResume(*this);
+            }
+        } else if (ev.type == PlatformEventType::SurfaceCreated) {
+            hasSurface_ = true;
+            if (app_ != nullptr) {
+                app_->onSurfaceCreated(*this, ev.data.surface.nativeWindow,
+                                       ev.data.surface.width, ev.data.surface.height);
+            }
+        } else if (ev.type == PlatformEventType::SurfaceDestroyed) {
+            hasSurface_ = false;
+            if (app_ != nullptr) {
+                app_->onSurfaceDestroyed(*this);
+            }
         }
         if (app_ != nullptr) {
             app_->onEvent(*this, ev);
         }
     }
     eventChannel_.dispatchAll();
+
+    if (suspended_) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        const bool keepRunningPaused = !shutdownRequested_.load(std::memory_order_acquire) &&
+                                       !(window_ && window_->shouldClose());
+        return Result<bool>::ok(keepRunningPaused);
+    }
 
     while (pacer_.consumeFixedStep()) {
         if (app_ != nullptr) {
@@ -136,7 +181,7 @@ Result<bool> Engine::step() {
     }
 
     const FrameStepMetrics metrics = pacer_.endFrameAndPace();
-    if (app_ != nullptr) {
+    if (app_ != nullptr && hasSurface_) {
         app_->onRender(*this, metrics.fixedAlpha);
     }
 
@@ -191,6 +236,14 @@ void Engine::shutdown() noexcept {
     frameEvents_.clear();
     window_.reset();
     platform_.reset();
+    if (window_ && !config_.headless) {
+#if defined(__ANDROID__)
+        hasSurface_ = (window_->nativeHandle() != nullptr);
+#else
+        hasSurface_ = true;
+#endif
+    }
+
     input_.reset();
 
     initialized_ = false;

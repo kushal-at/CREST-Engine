@@ -92,8 +92,13 @@ public:
     [[nodiscard]] virtual Quat rotation(BodyHandle3D handle) const noexcept = 0;
     virtual void setVelocity(BodyHandle3D handle, Vec3 vel) noexcept = 0;
     [[nodiscard]] virtual Vec3 velocity(BodyHandle3D handle) const noexcept = 0;
+    virtual void setAngularVelocity(BodyHandle3D handle, Vec3 angVel) noexcept = 0;
+    [[nodiscard]] virtual Vec3 angularVelocity(BodyHandle3D handle) const noexcept = 0;
     virtual void applyImpulse(BodyHandle3D handle, Vec3 impulse) noexcept = 0;
+    virtual void applyImpulseAtPoint(BodyHandle3D handle, Vec3 impulse, Vec3 worldPoint) noexcept = 0;
     virtual void applyForce(BodyHandle3D handle, Vec3 force) noexcept = 0;
+    virtual void applyForceAtPoint(BodyHandle3D handle, Vec3 force, Vec3 worldPoint) noexcept = 0;
+    virtual void applyTorque(BodyHandle3D handle, Vec3 torque) noexcept = 0;
     virtual void wakeBody(BodyHandle3D handle) noexcept = 0;
 
     virtual void step(float fixedDt) = 0;

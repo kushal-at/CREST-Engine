@@ -1,0 +1,200 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "alternative_critique": {
+      "items": {
+        "maxLength": 16384,
+        "minLength": 8,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "asset_strategy": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "assumptions": {
+      "items": {
+        "maxLength": 16384,
+        "minLength": 8,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "audience": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "composition": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "constraints": {
+      "items": {
+        "maxLength": 16384,
+        "minLength": 8,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "context": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "default_critique": {
+      "items": {
+        "maxLength": 16384,
+        "minLength": 8,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "directions": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "concept": {
+            "maxLength": 16384,
+            "minLength": 8,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "suitability": {
+            "maxLength": 16384,
+            "minLength": 8,
+            "type": "string"
+          },
+          "weakness": {
+            "maxLength": 16384,
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "concept",
+          "suitability",
+          "weakness"
+        ],
+        "type": "object"
+      },
+      "maxItems": 12,
+      "minItems": 3,
+      "type": "array"
+    },
+    "generator_fit": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "palette_reason": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "purpose": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "references": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "finding": {
+            "maxLength": 16384,
+            "minLength": 8,
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 16384,
+            "minLength": 8,
+            "type": "string"
+          },
+          "usage_rights": {
+            "maxLength": 16384,
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "finding",
+          "usage_rights"
+        ],
+        "type": "object"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "research_limitations": {
+      "items": {
+        "maxLength": 16384,
+        "minLength": 8,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "selected_direction": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "selection_reason": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "signature": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "technique_justifications": {
+      "items": {
+        "maxLength": 16384,
+        "minLength": 8,
+        "type": "string"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "typography_reason": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    }
+  },
+  "required": [
+    "alternative_critique",
+    "asset_strategy",
+    "assumptions",
+    "audience",
+    "composition",
+    "constraints",
+    "context",
+    "default_critique",
+    "directions",
+    "generator_fit",
+    "palette_reason",
+    "purpose",
+    "references",
+    "research_limitations",
+    "selected_direction",
+    "selection_reason",
+    "signature",
+    "technique_justifications",
+    "typography_reason"
+  ],
+  "type": "object"
+}

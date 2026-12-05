@@ -2,6 +2,7 @@
 /build/
 /out/
 /target/
+/dist/
 *.pdb
 *.ilk
 *.exp
@@ -17,8 +18,11 @@ Thumbs.db
 
 # Rust / Cargo local state
 **/*.rs.bk
-Cargo.lock
 
 # Temporary artifacts
 *.log
 *.tmp
+*.ppm
+
+# AssetEngine local SQLite & artifact store
+.assetengine/

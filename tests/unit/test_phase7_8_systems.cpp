@@ -1,7 +1,9 @@
 #include "test_harness.hpp"
 
 #include "matrix/navigation/navigation.hpp"
+#if defined(MATRIX_HAS_NETWORKING)
 #include "matrix/networking/networking.hpp"
+#endif
 #include "matrix/particles/particles.hpp"
 #include "matrix/plugins/plugin_api.hpp"
 #include "matrix/profiling/profiler.hpp"
@@ -156,6 +158,7 @@ MATRIX_TEST(profiler_plugins_and_networking) {
     }
     MATRIX_EXPECT_TRUE(unloaded);
 
+#if defined(MATRIX_HAS_NETWORKING)
     Matrix::Networking::NetworkPeer client;
     Matrix::Networking::NetworkPeer server;
     const char* msg = "MATRIX_PING";
@@ -192,6 +195,7 @@ MATRIX_TEST(profiler_plugins_and_networking) {
         reinterpret_cast<const std::uint8_t*>(ackMsg), std::strlen(ackMsg)).isOk());
     MATRIX_EXPECT_TRUE(lossySender.pollPacket(out));
     MATRIX_EXPECT_EQ(lossySender.pendingReliableCount(), std::size_t{0});
+#endif
 }
 
 MATRIX_TEST(script_repeat_and_nav_no_corner_cutting) {
@@ -223,6 +227,7 @@ MATRIX_TEST(script_repeat_and_nav_no_corner_cutting) {
     MATRIX_EXPECT_TRUE(blockedDiag.empty());
 }
 
+#if defined(MATRIX_HAS_NETWORKING)
 MATRIX_TEST(networking_duplicate_suppression_and_retry_expiration) {
     Matrix::Networking::NetworkPeer sender;
     Matrix::Networking::NetworkPeer receiver;
@@ -253,6 +258,7 @@ MATRIX_TEST(networking_duplicate_suppression_and_retry_expiration) {
     MATRIX_EXPECT_EQ(sender.stats().packetsExpired, std::uint64_t{1});
     (void)encoded;
 }
+#endif
 
 MATRIX_TEST(math2d_and_text_measurement) {
     const float rad90 = Matrix::Math::degToRad(90.0f);
@@ -434,6 +440,18 @@ MATRIX_TEST(ui_sdf_fonts_widgets_and_d3d12_smoke) {
     nativeFont.shutdown(&r2d);
     denseFont.shutdown(&r2d);
 
+    // Built-in Android/non-Win32 fallback font must produce distinct glyph geometry, not blank blocks.
+    Matrix::UI::UIFont fallbackFont;
+    Matrix::UI::UIFontDesc fbDesc;
+    fbDesc.pixelSize = 20.0f;
+    fbDesc.forceBuiltinFallback = true;
+    MATRIX_EXPECT_TRUE(fallbackFont.initialize(r2d, fbDesc).isOk());
+    const auto* gI = fallbackFont.findGlyph('I');
+    const auto* gW = fallbackFont.findGlyph('W');
+    MATRIX_EXPECT_TRUE(gI != nullptr && gW != nullptr && gI->valid && gW->valid);
+    MATRIX_EXPECT_TRUE(gI->uv.x != gW->uv.x || gI->uv.y != gW->uv.y);
+    fallbackFont.shutdown(&r2d);
+
     Matrix::Camera2D cam;
     cam.setViewport(640, 360);
     cam.position = {320.0f, 180.0f};
@@ -514,6 +532,23 @@ MATRIX_TEST(ui_sdf_fonts_widgets_and_d3d12_smoke) {
     }
 
     r2d.shutdown();
+}
+
+MATRIX_TEST(script_vm_empty_repeat_and_nonfinite_sandbox) {
+    Matrix::Scene scene;
+    Matrix::Scripting::ScriptVM vm;
+
+    // Empty loop must still consume sandbox instruction budget and terminate cleanly
+    MATRIX_EXPECT_TRUE(vm.loadScript("repeat 10000000 {\n}\n").isOk());
+    MATRIX_EXPECT_TRUE(!vm.execute(scene, 0.016f).isOk());
+
+    // Overflowing floating-point count must be rejected safely
+    MATRIX_EXPECT_TRUE(vm.loadScript("repeat 1e308 {\n  let a = 1\n}\n").isOk());
+    MATRIX_EXPECT_TRUE(!vm.execute(scene, 0.016f).isOk());
+
+    // Non-finite division result must also be rejected as repeat count
+    MATRIX_EXPECT_TRUE(vm.loadScript("repeat NaN {\n}\n").isOk());
+    MATRIX_EXPECT_TRUE(!vm.execute(scene, 0.016f).isOk());
 }
 
 int main() {

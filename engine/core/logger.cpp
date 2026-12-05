@@ -8,6 +8,10 @@
 #include <string>
 #include <thread>
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
+
 namespace Matrix {
 
 namespace {
@@ -108,6 +112,20 @@ void Logger::log(LogLevel level, std::string_view category, std::string_view mes
                          static_cast<int>(lvlStr.size()), lvlStr.data(),
                          static_cast<int>(category.size()), category.data(),
                          static_cast<int>(message.size()), message.data());
+#if defined(__ANDROID__)
+            int prio = ANDROID_LOG_INFO;
+            switch (level) {
+            case LogLevel::Trace: prio = ANDROID_LOG_VERBOSE; break;
+            case LogLevel::Debug: prio = ANDROID_LOG_DEBUG; break;
+            case LogLevel::Info: prio = ANDROID_LOG_INFO; break;
+            case LogLevel::Warn: prio = ANDROID_LOG_WARN; break;
+            case LogLevel::Error: prio = ANDROID_LOG_ERROR; break;
+            case LogLevel::Fatal: prio = ANDROID_LOG_FATAL; break;
+            }
+            const std::string tag = category.empty() ? std::string("CREST") : ("CREST." + std::string(category));
+            __android_log_print(prio, tag.c_str(), "%.*s",
+                                static_cast<int>(message.size()), message.data());
+#endif
         }
         sinkCopy = state.customSink;
     }

@@ -276,6 +276,208 @@ float4 PSMain(PSInput input) : SV_TARGET
 }
 )";
 
+constexpr const char* kSpriteVertexGlsl = R"(#version 300 es
+precision highp float;
+precision highp int;
+
+layout(std140) uniform CameraCB {
+    mat4 uViewProj;
+};
+
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec4 aCol;
+layout(location = 3) in uint aTex;
+
+out vec2 vUv;
+out vec4 vCol;
+flat out uint vTex;
+
+void main() {
+    vec4 pos = uViewProj * vec4(aPos, 0.0, 1.0);
+    pos.z = pos.z * 2.0 - pos.w;
+    gl_Position = pos;
+    vUv = aUv;
+    vCol = aCol;
+    vTex = aTex;
+}
+)";
+
+constexpr const char* kSpritePixelGlsl = R"(#version 300 es
+precision highp float;
+precision highp int;
+
+uniform sampler2D uTex0;
+uniform sampler2D uTex1;
+uniform sampler2D uTex2;
+uniform sampler2D uTex3;
+uniform sampler2D uTex4;
+uniform sampler2D uTex5;
+uniform sampler2D uTex6;
+uniform sampler2D uTex7;
+
+in vec2 vUv;
+in vec4 vCol;
+flat in uint vTex;
+
+out vec4 oColor;
+
+vec4 sampleSlot(uint slot, vec2 uv) {
+    if (slot == 0u) return texture(uTex0, uv);
+    if (slot == 1u) return texture(uTex1, uv);
+    if (slot == 2u) return texture(uTex2, uv);
+    if (slot == 3u) return texture(uTex3, uv);
+    if (slot == 4u) return texture(uTex4, uv);
+    if (slot == 5u) return texture(uTex5, uv);
+    if (slot == 6u) return texture(uTex6, uv);
+    return texture(uTex7, uv);
+}
+
+void main() {
+    uint slot = vTex & 0xFFu;
+    oColor = sampleSlot(slot, vUv) * vCol;
+}
+)";
+
+constexpr const char* kSdfVertexGlsl = R"(#version 300 es
+precision highp float;
+
+layout(std140) uniform CameraCB {
+    mat4 uViewProj;
+};
+
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec2 aLocalPos;
+layout(location = 2) in vec2 aHalfSize;
+layout(location = 3) in vec4 aRadii;
+layout(location = 4) in vec4 aParams;
+layout(location = 5) in vec4 aFillTop;
+layout(location = 6) in vec4 aFillBot;
+layout(location = 7) in vec4 aBorderCol;
+
+out vec2 vLocalPos;
+out vec2 vHalfSize;
+out vec4 vRadii;
+out vec4 vParams;
+out vec4 vFillTop;
+out vec4 vFillBot;
+out vec4 vBorderCol;
+
+void main() {
+    vec4 pos = uViewProj * vec4(aPos, 0.0, 1.0);
+    pos.z = pos.z * 2.0 - pos.w;
+    gl_Position = pos;
+    vLocalPos = aLocalPos;
+    vHalfSize = aHalfSize;
+    vRadii = aRadii;
+    vParams = aParams;
+    vFillTop = aFillTop;
+    vFillBot = aFillBot;
+    vBorderCol = aBorderCol;
+}
+)";
+
+constexpr const char* kSdfPixelGlsl = R"(#version 300 es
+precision highp float;
+
+in vec2 vLocalPos;
+in vec2 vHalfSize;
+in vec4 vRadii;
+in vec4 vParams;
+in vec4 vFillTop;
+in vec4 vFillBot;
+in vec4 vBorderCol;
+
+out vec4 oColor;
+
+float pickCornerValue(vec2 p, vec4 r) {
+    if (p.y < 0.0) return (p.x < 0.0) ? r.x : r.y;
+    return (p.x >= 0.0) ? r.z : r.w;
+}
+
+float sdRoundedRect(vec2 p, vec2 b, vec4 radii) {
+    float r = pickCornerValue(p, radii);
+    vec2 q = abs(p) - b + vec2(r, r);
+    return min(max(q.x, q.y), 0.0) + length(max(q, vec2(0.0))) - r;
+}
+
+float sdCircle(vec2 p, float r) {
+    return length(p) - r;
+}
+
+float sdCapsuleSegment(vec2 p, vec2 a, vec2 b, float r) {
+    vec2 pa = p - a;
+    vec2 ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+    return length(pa - ba * h) - r;
+}
+
+void main() {
+    int shapeType = int(vParams.x + 0.5);
+    float borderThick = vParams.y;
+    float softAa = max(vParams.z, 0.75);
+    float angleRad = vParams.w;
+
+    float d = 0.0;
+    if (shapeType == 1) {
+        d = sdCircle(vLocalPos, vHalfSize.x);
+    } else if (shapeType == 2) {
+        vec2 a = vec2(vRadii.x, vRadii.y);
+        vec2 b = vec2(vRadii.z, vRadii.w);
+        d = sdCapsuleSegment(vLocalPos, a, b, vHalfSize.x);
+    } else if (shapeType == 3) {
+        float c = cos(angleRad);
+        float s = sin(angleRad);
+        vec2 rp = vec2(c * vLocalPos.x + s * vLocalPos.y,
+                       -s * vLocalPos.x + c * vLocalPos.y);
+        vec2 inner = vHalfSize - vec2(vRadii.z, vRadii.z);
+        vec2 q = abs(rp) - max(inner, vec2(0.0));
+        float dOuter = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - vRadii.z;
+        float dRing = abs(dOuter) - max(vRadii.w, 0.5);
+        float theta = atan(-rp.y, rp.x);
+        if (theta < 0.0) theta += 6.283185307;
+        float startA = mod(vRadii.x, 6.283185307);
+        if (startA < 0.0) startA += 6.283185307;
+        float sweep = clamp(vRadii.y, 0.0, 6.283185307);
+        float relA = theta - startA;
+        if (relA < 0.0) relA += 6.283185307;
+        if (sweep >= 6.28) {
+            d = dRing;
+        } else {
+            float halfMid = sweep * 0.5;
+            float angularDist = abs(relA - halfMid);
+            if (angularDist > 3.14159265) angularDist = 6.283185307 - angularDist;
+            float cutDist = (angularDist - halfMid) * max(vHalfSize.x, 1.0);
+            d = max(dRing, cutDist);
+        }
+    } else {
+        d = sdRoundedRect(vLocalPos, vHalfSize, vRadii);
+    }
+
+    float pxScale = max(fwidth(d), softAa);
+    float outerCov = 1.0 - smoothstep(-pxScale, pxScale, d);
+    if (outerCov <= 0.002) {
+        discard;
+    }
+
+    float gradT = clamp((vLocalPos.y / max(vHalfSize.y * 2.0, 1.0)) + 0.5, 0.0, 1.0);
+    vec4 fillCol = mix(vFillTop, vFillBot, gradT);
+
+    vec4 res = vec4(fillCol.rgb, fillCol.a * outerCov);
+    if (borderThick > 0.01 && vBorderCol.a > 0.002) {
+        float innerEdge = 1.0 - smoothstep(-pxScale, pxScale, d + borderThick);
+        float borderCov = clamp(outerCov - innerEdge, 0.0, 1.0);
+        float ba = vBorderCol.a * borderCov;
+        float totalA = ba + res.a * (1.0 - ba);
+        if (totalA > 1e-4) {
+            res.rgb = (vBorderCol.rgb * ba + res.rgb * res.a * (1.0 - ba)) / totalA;
+            res.a = totalA;
+        }
+    }
+    oColor = res;
+}
+)";
+
 // Compact 5x7 crisp bitmap glyphs (columns LSB=top, MSB=bottom) for uppercase & HUD characters.
 // Arranged in a 16x4 atlas (cells 8x8 -> 128x32 RGBA texture) covering ASCII 32..95.
 struct GlyphRow {
@@ -383,6 +585,8 @@ Result<void> Renderer2D::initialize() {
     shDesc.pixelSource = kSpritePixelHlsl;
     shDesc.vertexEntry = "VSMain";
     shDesc.pixelEntry = "PSMain";
+    shDesc.glslVertexSource = kSpriteVertexGlsl;
+    shDesc.glslPixelSource = kSpritePixelGlsl;
 
     auto shRes = device_.createShader(shDesc);
     if (!shRes) {
@@ -429,6 +633,8 @@ Result<void> Renderer2D::initialize() {
     sdfShDesc.pixelSource = kSdfPixelHlsl;
     sdfShDesc.vertexEntry = "VSMain";
     sdfShDesc.pixelEntry = "PSMain";
+    sdfShDesc.glslVertexSource = kSdfVertexGlsl;
+    sdfShDesc.glslPixelSource = kSdfPixelGlsl;
     auto sdfShRes = device_.createShader(sdfShDesc);
     if (!sdfShRes) {
         shutdown();

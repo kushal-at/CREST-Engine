@@ -1,5 +1,7 @@
 #include "matrix/ui/ui_assets.hpp"
 
+#include "relay_atlas.hpp"
+#include "ui_asset_path.hpp"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -252,6 +254,7 @@ std::pair<float, float> evalIconSdf(UIAssetIcon icon, Vec2 p) noexcept {
 
 UIAssetPack::~UIAssetPack() {
     if (rendererAlive_ && !*rendererAlive_) {
+        relayAtlas_ = {};
         iconAtlas_ = {};
         frameTactical_ = {};
         frameSculpted_ = {};
@@ -264,6 +267,7 @@ UIAssetPack::~UIAssetPack() {
 
 void UIAssetPack::shutdown(Renderer2D* renderer) noexcept {
     if (renderer != nullptr && rendererAlive_ && *rendererAlive_) {
+        renderer->destroyTexture(relayAtlas_);
         renderer->destroyTexture(iconAtlas_);
         renderer->destroyTexture(frameTactical_);
         renderer->destroyTexture(frameSculpted_);
@@ -272,6 +276,7 @@ void UIAssetPack::shutdown(Renderer2D* renderer) noexcept {
         renderer->destroyTexture(radialGlow_);
         renderer->destroyTexture(backdropArt_);
     }
+    relayAtlas_ = {};
     iconAtlas_ = {};
     frameTactical_ = {};
     frameSculpted_ = {};
@@ -291,6 +296,9 @@ Result<void> UIAssetPack::initialize(Renderer2D& renderer) {
     shutdown(&renderer);
     rendererAlive_ = renderer.aliveToken();
     boundRendererPtr_ = &renderer;
+
+    auto relay = renderer.loadTextureFromFile(relayAssetPath("runtime-atlas.png").string(), RHI::FilterMode::Linear);
+    if (relay) relayAtlas_ = relay.value();
 
     // 1. 128x128 per-cell supersampled Icon Atlas (5x4 grid = 640x512)
     {
@@ -545,6 +553,24 @@ Result<void> UIAssetPack::initialize(Renderer2D& renderer) {
     return Result<void>::ok();
 }
 
+bool UIAssetPack::drawRelay(Renderer2D& renderer, std::string_view name, RectF rect,
+                            Color tint, std::int16_t layer) const {
+    if (!relayAtlas_.isValid()) return false;
+    for (const auto& region : kRelayRegions) {
+        if (region.name != name) continue;
+        SpriteDesc sprite;
+        sprite.texture = relayAtlas_;
+        sprite.position = rect.center();
+        sprite.size = {rect.width, rect.height};
+        sprite.uv = {region.x / 2048, region.y / 2048, region.w / 2048, region.h / 2048};
+        sprite.color = tint;
+        sprite.layer = layer;
+        renderer.drawSprite(sprite);
+        return true;
+    }
+    return false;
+}
+
 void UIAssetPack::drawCitadel(Renderer2D& renderer, RectF bounds, float timeSeconds,
                                std::int16_t layer) const {
     // A deliberately composed architectural plate, in a 720 x 560 design space.
@@ -651,6 +677,14 @@ void UIAssetPack::drawIcon(Renderer2D& renderer,
                            Color tint,
                            std::int16_t layer,
                            bool dropShadow) const {
+    constexpr const char* names[]{"icon_scope", "icon_settings", "icon_shield", "icon_chevron",
+        "icon_sound", "icon_mute", "icon_lock", "icon_medal", "icon_flash", "icon_check",
+        "icon_danger", "icon_eye", "icon_team", "weapon_knife", "weapon_rifle", "icon_health",
+        "icon_dash", "icon_scan", "icon_smoke", "icon_close"};
+    const auto index = static_cast<std::size_t>(icon);
+    if (index < std::size(names) && drawRelay(renderer, names[index],
+        {center.x - size * 0.5f, center.y - size * 0.5f, size, size}, tint, layer)) return;
+
     if (!iconAtlas_.isValid() || size <= 1.0f) return;
     const RectF uv = iconUv(icon);
     if (dropShadow) {

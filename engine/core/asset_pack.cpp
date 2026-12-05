@@ -25,6 +25,8 @@ std::uint64_t readU64LE(const std::uint8_t* p) noexcept {
 struct VfsState {
     std::mutex mutex;
     std::vector<AssetPack> packs;
+    AssetVFS::FallbackExistsFn fallbackExists = nullptr;
+    AssetVFS::FallbackReadFn fallbackRead = nullptr;
 };
 
 VfsState& vfsState() {
@@ -176,7 +178,21 @@ Result<void> AssetVFS::mountPackFile(const std::string& packPath) {
     AssetPack pack;
     auto res = pack.loadFromFile(packPath);
     if (!res) {
-        return res;
+        FallbackReadFn readHook = nullptr;
+        {
+            auto& st = vfsState();
+            std::lock_guard<std::mutex> lock(st.mutex);
+            readHook = st.fallbackRead;
+        }
+        if (readHook != nullptr) {
+            auto memRes = readHook(packPath, AssetPack::kMaxPackBytes);
+            if (memRes) {
+                res = pack.loadFromMemory(memRes.value().data(), memRes.value().size());
+            }
+        }
+        if (!res) {
+            return res;
+        }
     }
     auto& st = vfsState();
     std::lock_guard<std::mutex> lock(st.mutex);
@@ -202,10 +218,19 @@ void AssetVFS::clearMounts() {
     st.packs.clear();
 }
 
+void AssetVFS::setFallbackHooks(FallbackExistsFn existsFn, FallbackReadFn readFn) noexcept {
+    auto& st = vfsState();
+    std::lock_guard<std::mutex> lock(st.mutex);
+    st.fallbackExists = existsFn;
+    st.fallbackRead = readFn;
+}
+
 bool AssetVFS::exists(const std::string& path) {
+    FallbackExistsFn existsHook = nullptr;
     {
         auto& st = vfsState();
         std::lock_guard<std::mutex> lock(st.mutex);
+        existsHook = st.fallbackExists;
         for (auto it = st.packs.rbegin(); it != st.packs.rend(); ++it) {
             if (it->contains(path)) {
                 return true;
@@ -213,13 +238,18 @@ bool AssetVFS::exists(const std::string& path) {
         }
     }
     std::ifstream in(path, std::ios::binary);
-    return in.is_open();
+    if (in.is_open()) {
+        return true;
+    }
+    return existsHook != nullptr ? existsHook(path) : false;
 }
 
 Result<std::vector<std::uint8_t>> AssetVFS::readFile(const std::string& path, std::size_t maxBytes) {
+    FallbackReadFn readHook = nullptr;
     {
         auto& st = vfsState();
         std::lock_guard<std::mutex> lock(st.mutex);
+        readHook = st.fallbackRead;
         for (auto it = st.packs.rbegin(); it != st.packs.rend(); ++it) {
             if (it->contains(path)) {
                 auto packRes = it->readBytes(path);
@@ -232,6 +262,12 @@ Result<std::vector<std::uint8_t>> AssetVFS::readFile(const std::string& path, st
 
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in.is_open()) {
+        if (readHook != nullptr) {
+            auto hookRes = readHook(path, maxBytes);
+            if (hookRes) {
+                return hookRes;
+            }
+        }
         return Result<std::vector<std::uint8_t>>::err(ErrorCode::IoFailure,
                                                      "Failed to open file: " + path);
     }

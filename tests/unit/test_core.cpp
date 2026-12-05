@@ -1,10 +1,12 @@
 #include "test_harness.hpp"
 
+#include "matrix/core/asset_pack.hpp"
 #include "matrix/core/clock.hpp"
 #include "matrix/core/engine.hpp"
 #include "matrix/core/event_bus.hpp"
 #include "matrix/core/logger.hpp"
 #include "matrix/core/result.hpp"
+#include "matrix/platform/android_bridge.hpp"
 
 #include <chrono>
 #include <string>
@@ -118,6 +120,30 @@ MATRIX_TEST(engine_step_passes_current_frame_dt) {
     // Current-frame clamped dt should immediately reflect the ~15ms elapsed before frame 0
     MATRIX_EXPECT_TRUE(app.updateDts[0] >= 0.008);
     engine.shutdown();
+}
+
+MATRIX_TEST(asset_vfs_fallback_hooks_and_android_paths) {
+    Matrix::Android::setInternalDataPath("/data/data/com.crest.horizoncity/files");
+    MATRIX_EXPECT_EQ(Matrix::Android::internalDataPath(),
+                     std::string("/data/data/com.crest.horizoncity/files"));
+
+    Matrix::AssetVFS::setFallbackHooks(
+        [](const std::string& path) -> bool {
+            return path == "android_virtual/config.json";
+        },
+        [](const std::string& path, std::size_t) -> Matrix::Result<std::vector<std::uint8_t>> {
+            if (path == "android_virtual/config.json") {
+                return Matrix::Result<std::vector<std::uint8_t>>::ok({'o', 'k'});
+            }
+            return Matrix::Result<std::vector<std::uint8_t>>::err(Matrix::ErrorCode::IoFailure, "Missing");
+        });
+
+    MATRIX_EXPECT_TRUE(Matrix::AssetVFS::exists("android_virtual/config.json"));
+    auto bytes = Matrix::AssetVFS::readFile("android_virtual/config.json");
+    MATRIX_EXPECT_TRUE(bytes.isOk());
+    MATRIX_EXPECT_EQ(bytes.value().size(), std::size_t{2});
+    MATRIX_EXPECT_EQ(bytes.value()[0], std::uint8_t{'o'});
+    Matrix::AssetVFS::setFallbackHooks(nullptr, nullptr);
 }
 
 int main() {

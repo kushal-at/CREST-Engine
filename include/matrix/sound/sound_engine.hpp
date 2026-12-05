@@ -104,6 +104,12 @@ public:
 
     void stopVoice(Audio::VoiceHandle voice) noexcept { audio_.stopVoice(voice); }
     void stopAll() noexcept { audio_.stopAll(); }
+    void updateVoiceSpatial3D(Audio::VoiceHandle voice,
+                              Vec3 position3D,
+                              float pitch,
+                              float volume) noexcept {
+        audio_.updateVoiceSpatial3D(voice, position3D, pitch, volume);
+    }
 
     // Studio bus, room & listener controls
     void update(float dtSeconds) noexcept;

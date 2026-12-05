@@ -41,6 +41,7 @@ struct SpriteComponent {
     float depth = 0.0f;
     std::string texturePath;
     bool visible = true;
+    RectF uv{0.0f, 0.0f, 1.0f, 1.0f};
 };
 
 struct CameraComponent {

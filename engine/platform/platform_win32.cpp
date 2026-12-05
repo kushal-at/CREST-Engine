@@ -283,6 +283,7 @@ Result<void> Win32Window::create(HINSTANCE hInstance, const WindowDesc& desc) {
     if (desc.visible) {
         ShowWindow(hwnd_, SW_SHOW);
         UpdateWindow(hwnd_);
+        SetForegroundWindow(hwnd_);
     }
 
     return Result<void>::ok();

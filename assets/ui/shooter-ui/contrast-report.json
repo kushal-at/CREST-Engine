@@ -1,0 +1,44 @@
+[
+  {
+    "foreground": "text",
+    "background": "ink",
+    "ratio": 15.68,
+    "pass_4_5": true
+  },
+  {
+    "foreground": "muted",
+    "background": "ink",
+    "ratio": 8.04,
+    "pass_4_5": true
+  },
+  {
+    "foreground": "muted",
+    "background": "panel",
+    "ratio": 7.14,
+    "pass_4_5": true
+  },
+  {
+    "foreground": "interactive",
+    "background": "ink",
+    "ratio": 11.19,
+    "pass_4_5": true
+  },
+  {
+    "foreground": "ally",
+    "background": "ink",
+    "ratio": 9.39,
+    "pass_4_5": true
+  },
+  {
+    "foreground": "enemy",
+    "background": "ink",
+    "ratio": 7.52,
+    "pass_4_5": true
+  },
+  {
+    "foreground": "ink",
+    "background": "interactive",
+    "ratio": 11.19,
+    "pass_4_5": true
+  }
+]

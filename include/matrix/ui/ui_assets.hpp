@@ -69,6 +69,9 @@ public:
     void drawCitadel(Renderer2D& renderer, RectF bounds, float timeSeconds = 0.0f,
                      std::int16_t layer = 0) const;
 
+    bool drawRelay(Renderer2D& renderer, std::string_view name, RectF rect,
+                   Color tint = Color::white(), std::int16_t layer = 24) const;
+
     void drawIcon(Renderer2D& renderer,
                   UIAssetIcon icon,
                   Vec2 center,
@@ -93,6 +96,7 @@ public:
                         std::int16_t layer = 22) const;
 
 private:
+    Texture2D relayAtlas_{};
     Texture2D iconAtlas_{};
     Texture2D frameTactical_{};
     Texture2D frameSculpted_{};

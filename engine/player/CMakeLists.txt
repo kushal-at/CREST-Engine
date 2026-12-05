@@ -1,6 +1,9 @@
-add_executable(matrix_player
-    main.cpp
-)
+if(ANDROID)
+    add_library(matrix_player SHARED main.cpp)
+    target_link_options(matrix_player PRIVATE "-u" "ANativeActivity_onCreate")
+else()
+    add_executable(matrix_player main.cpp)
+endif()
 
 target_link_libraries(matrix_player
     PRIVATE

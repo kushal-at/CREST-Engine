@@ -12,7 +12,7 @@ ComponentRegistry& ComponentRegistry::instance() noexcept {
 
 ArchetypeChunk::~ArchetypeChunk() {
     if (rawStorage != nullptr) {
-        ::operator delete(rawStorage, std::align_val_t{64});
+        ::operator delete(rawStorage, std::align_val_t{storageAlignment});
         Memory::Tracker::recordFree(Memory::Tag::ECS, storageBytes);
         rawStorage = nullptr;
     }
@@ -24,16 +24,20 @@ ArchetypeChunk::ArchetypeChunk(ArchetypeChunk&& other) noexcept
       columnChangeTicks(std::move(other.columnChangeTicks)),
       rawStorage(other.rawStorage),
       storageBytes(other.storageBytes),
+      storageAlignment(other.storageAlignment),
+      chunkIndex(other.chunkIndex),
       count(other.count) {
     other.rawStorage = nullptr;
     other.storageBytes = 0;
+    other.storageAlignment = 64;
+    other.chunkIndex = 0;
     other.count = 0;
 }
 
 ArchetypeChunk& ArchetypeChunk::operator=(ArchetypeChunk&& other) noexcept {
     if (this != &other) {
         if (rawStorage != nullptr) {
-            ::operator delete(rawStorage, std::align_val_t{64});
+            ::operator delete(rawStorage, std::align_val_t{storageAlignment});
             Memory::Tracker::recordFree(Memory::Tag::ECS, storageBytes);
         }
         entities = other.entities;
@@ -41,9 +45,13 @@ ArchetypeChunk& ArchetypeChunk::operator=(ArchetypeChunk&& other) noexcept {
         columnChangeTicks = std::move(other.columnChangeTicks);
         rawStorage = other.rawStorage;
         storageBytes = other.storageBytes;
+        storageAlignment = other.storageAlignment;
+        chunkIndex = other.chunkIndex;
         count = other.count;
         other.rawStorage = nullptr;
         other.storageBytes = 0;
+        other.storageAlignment = 64;
+        other.chunkIndex = 0;
         other.count = 0;
     }
     return *this;
@@ -147,19 +155,23 @@ Archetype* World::getOrCreateArchetype(const Signature& sig) {
 
     const auto& reg = ComponentRegistry::instance();
     std::size_t offset = 0;
+    std::size_t maxAlign = 64;
     for (ComponentId cid = 0; cid < static_cast<ComponentId>(reg.count()); ++cid) {
         if (!sig.has(cid)) {
             continue;
         }
         const auto& info = reg.get(cid);
         const std::size_t align = std::max<std::size_t>(16, info.alignment);
+        maxAlign = std::max(maxAlign, align);
         offset = (offset + align - 1u) & ~(align - 1u);
         arch->idToColumn[cid] = static_cast<std::int16_t>(arch->componentIds.size());
         arch->componentIds.push_back(cid);
         arch->columnOffsets.push_back(offset);
         offset += info.size * kChunkCapacity;
     }
-    arch->chunkStorageBytes = std::max<std::size_t>(64, offset);
+    arch->chunkAlignment = maxAlign;
+    const std::size_t minBytes = std::max<std::size_t>(64, offset);
+    arch->chunkStorageBytes = (minBytes + maxAlign - 1u) & ~(maxAlign - 1u);
 
     Archetype* raw = arch.get();
     sigToArchetype_[sig] = raw;
@@ -169,17 +181,22 @@ Archetype* World::getOrCreateArchetype(const Signature& sig) {
 
 std::pair<ArchetypeChunk*, std::uint32_t> World::allocateRow(Archetype* arch, EntityId entity) {
     ArchetypeChunk* target = nullptr;
-    for (auto& ch : arch->chunks) {
+    const std::size_t chunkCount = arch->chunks.size();
+    for (std::size_t i = std::min(arch->firstFreeChunkHint, chunkCount); i < chunkCount; ++i) {
+        auto& ch = arch->chunks[i];
         if (ch->count < kChunkCapacity) {
             target = ch.get();
+            arch->firstFreeChunkHint = i;
             break;
         }
     }
     if (target == nullptr) {
         auto chunk = std::make_unique<ArchetypeChunk>();
         chunk->storageBytes = arch->chunkStorageBytes;
-        chunk->rawStorage =
-            static_cast<std::uint8_t*>(::operator new(chunk->storageBytes, std::align_val_t{64}));
+        chunk->storageAlignment = arch->chunkAlignment;
+        chunk->chunkIndex = static_cast<std::uint32_t>(arch->chunks.size());
+        chunk->rawStorage = static_cast<std::uint8_t*>(
+            ::operator new(chunk->storageBytes, std::align_val_t{chunk->storageAlignment}));
         Memory::Tracker::recordAlloc(Memory::Tag::ECS, chunk->storageBytes);
 
         chunk->columnPtrs.resize(arch->componentIds.size());
@@ -188,11 +205,15 @@ std::pair<ArchetypeChunk*, std::uint32_t> World::allocateRow(Archetype* arch, En
             chunk->columnPtrs[i] = chunk->rawStorage + arch->columnOffsets[i];
         }
         target = chunk.get();
+        arch->firstFreeChunkHint = arch->chunks.size();
         arch->chunks.push_back(std::move(chunk));
     }
 
     const std::uint32_t row = target->count++;
     target->entities[row] = entity;
+    if (target->count == kChunkCapacity && arch->firstFreeChunkHint == target->chunkIndex) {
+        ++arch->firstFreeChunkHint;
+    }
     return {target, row};
 }
 
@@ -225,6 +246,8 @@ void World::freeRow(Archetype* arch, ArchetypeChunk* chunk, std::uint32_t row, b
         --chunk->count;
     }
 
+    arch->firstFreeChunkHint = std::min<std::size_t>(arch->firstFreeChunkHint, chunk->chunkIndex);
+
     // Reclaim excess empty chunks while keeping at most 1 spare chunk to avoid churn
     if (chunk->count == 0 && arch->chunks.size() > 1) {
         std::size_t emptyChunks = 0;
@@ -234,9 +257,15 @@ void World::freeRow(Archetype* arch, ArchetypeChunk* chunk, std::uint32_t row, b
             }
         }
         if (emptyChunks > 1) {
-            for (auto it = arch->chunks.begin(); it != arch->chunks.end(); ++it) {
-                if (it->get() == chunk) {
-                    arch->chunks.erase(it);
+            for (std::size_t i = 0; i < arch->chunks.size(); ++i) {
+                if (arch->chunks[i].get() == chunk) {
+                    arch->chunks.erase(arch->chunks.begin() + static_cast<std::ptrdiff_t>(i));
+                    for (std::size_t j = i; j < arch->chunks.size(); ++j) {
+                        arch->chunks[j]->chunkIndex = static_cast<std::uint32_t>(j);
+                    }
+                    if (arch->firstFreeChunkHint > arch->chunks.size()) {
+                        arch->firstFreeChunkHint = arch->chunks.size();
+                    }
                     break;
                 }
             }

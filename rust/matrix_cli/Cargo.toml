@@ -10,6 +10,7 @@ name = "matrix"
 path = "src/main.rs"
 
 [dependencies]
+matrix_assetengine = { path = "../matrix_assetengine" }
 matrix_build = { path = "../matrix_build" }
 matrix_ffi = { path = "../matrix_ffi" }
 matrix_project = { path = "../matrix_project" }

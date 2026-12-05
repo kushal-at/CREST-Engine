@@ -82,13 +82,19 @@ MATRIX_TEST(capi_generation_safety_and_offscreen_viewport) {
         MATRIX_EXPECT_EQ(outW, 128u);
         MATRIX_EXPECT_EQ(outH, 128u);
         bool anyNonZero = false;
+        uint8_t minByte = 255u, maxByte = 0u;
         for (uint8_t b : rgba) {
             if (b != 0u) {
                 anyNonZero = true;
-                break;
             }
+            minByte = std::min(minByte, b);
+            maxByte = std::max(maxByte, b);
         }
         MATRIX_EXPECT_TRUE(anyNonZero);
+#if defined(_WIN32)
+        // Offscreen viewport must render actual D3D12 scene pixels rather than uniform NullRHIDevice 20u fill
+        MATRIX_EXPECT_TRUE(minByte != maxByte);
+#endif
     } else {
         MATRIX_EXPECT_EQ(renderSt, MATRIX_STATUS_NOT_SUPPORTED);
     }
@@ -108,6 +114,41 @@ MATRIX_TEST(capi_generation_safety_and_offscreen_viewport) {
     MATRIX_EXPECT_EQ(matrix_sound_play_preset(handle, 0u, 1337u, 0.0f, 1.0f, 0.8f, 0.15f),
                      MATRIX_STATUS_OK);
     MATRIX_EXPECT_EQ(matrix_sound_set_master_volume(handle, 0.9f), MATRIX_STATUS_OK);
+
+    // SkinnedGlb primitive (6) must be preserved through matrix_scene_set_mesh3d instead of clamping to 5
+    const char* glbName = "RiggedMeshEntity";
+    uint32_t mIdx = 0, mGen = 0;
+    MATRIX_EXPECT_EQ(matrix_scene_create_entity(handle, MatrixStringView{glbName, std::strlen(glbName)}, -1, 0u, &mIdx, &mGen), MATRIX_STATUS_OK);
+    MATRIX_EXPECT_EQ(matrix_scene_set_mesh3d(handle, mIdx, mGen, 6u, 1.0f, 1.0f, 1.0f, 1.0f, 0.2f, 0.4f, true, true), MATRIX_STATUS_OK);
+    std::vector<MatrixEntityInfoC> snapList(count + 2u);
+    uint32_t written = 0u;
+    MATRIX_EXPECT_EQ(matrix_scene_get_entities(handle, snapList.data(), static_cast<uint32_t>(snapList.size()), &written), MATRIX_STATUS_OK);
+    bool foundSkinned = false;
+    for (uint32_t k = 0u; k < written; ++k) {
+        if (snapList[k].index == mIdx && snapList[k].generation == mGen) {
+            foundSkinned = (snapList[k].has_mesh3d && snapList[k].mesh3d_primitive == 6u);
+        }
+    }
+    MATRIX_EXPECT_TRUE(foundSkinned);
+
+    // Sprite UV + TileMap tileset C ABI roundtrip
+    uint32_t uvIdx = 0, uvGen = 0;
+    const char* uvName = "AtlasSprite";
+    MATRIX_EXPECT_EQ(matrix_scene_create_entity(handle, MatrixStringView{uvName, std::strlen(uvName)}, -1, 0u, &uvIdx, &uvGen), MATRIX_STATUS_OK);
+    MATRIX_EXPECT_EQ(matrix_scene_set_sprite(handle, uvIdx, uvGen, 64.0f, 64.0f, 1.0f, 1.0f, 1.0f, 1.0f, 2, true), MATRIX_STATUS_OK);
+    MATRIX_EXPECT_EQ(matrix_scene_set_sprite_uv(handle, uvIdx, uvGen, 0.25f, 0.5f, 0.125f, 0.25f), MATRIX_STATUS_OK);
+    std::vector<MatrixEntityInfoC> uvSnaps(written + 2u);
+    uint32_t uvWritten = 0u;
+    MATRIX_EXPECT_EQ(matrix_scene_get_entities(handle, uvSnaps.data(), static_cast<uint32_t>(uvSnaps.size()), &uvWritten), MATRIX_STATUS_OK);
+    bool foundUv = false;
+    for (uint32_t k = 0u; k < uvWritten; ++k) {
+        if (uvSnaps[k].index == uvIdx && uvSnaps[k].generation == uvGen) {
+            foundUv = (uvSnaps[k].sprite_uv[0] > 0.24f && uvSnaps[k].sprite_uv[2] < 0.13f);
+        }
+    }
+    MATRIX_EXPECT_TRUE(foundUv);
+    const char* tsPath = "assets/generated/test_tiles.png";
+    MATRIX_EXPECT_EQ(matrix_editor_set_tilemap_tileset(handle, MatrixStringView{tsPath, std::strlen(tsPath)}, 16u, 10u), MATRIX_STATUS_OK);
 
     matrix_engine_destroy(handle);
 }

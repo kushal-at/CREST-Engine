@@ -1,0 +1,1649 @@
+[
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_health",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_shield",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_armor",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_ammo",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_reload",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_heal",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_sprint",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_slide",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_jump",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_crouch",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_scope",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_headshot",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_elimination",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_revive",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_objective",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_plant",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_defuse",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_ping",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_danger",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_attack",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_defend",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_eye",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_sound",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_mute",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_voice",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_network",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_settings",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_close",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_check",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_chevron",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_lock",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_currency",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_medal",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_xp",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_bag",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_team",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_smoke",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_flash",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_grenade",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_scan",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_dash",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_barrier",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_trap",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_drone",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_fire",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_shock",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_star",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      64,
+      64
+    ],
+    "family": "icon",
+    "id": "icon_map",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      256,
+      96
+    ],
+    "family": "weapon",
+    "id": "weapon_rifle",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      256,
+      96
+    ],
+    "family": "weapon",
+    "id": "weapon_smg",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      256,
+      96
+    ],
+    "family": "weapon",
+    "id": "weapon_shotgun",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      256,
+      96
+    ],
+    "family": "weapon",
+    "id": "weapon_sniper",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      256,
+      96
+    ],
+    "family": "weapon",
+    "id": "weapon_pistol",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      256,
+      96
+    ],
+    "family": "weapon",
+    "id": "weapon_knife",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      280,
+      64
+    ],
+    "family": "component",
+    "id": "button_primary",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "pressed",
+      "focus",
+      "disabled"
+    ],
+    "text_slots": [
+      {
+        "align": "center",
+        "baseline": 41,
+        "role": "label",
+        "size": 24,
+        "x": 140
+      }
+    ]
+  },
+  {
+    "dimensions": [
+      280,
+      64
+    ],
+    "family": "component",
+    "id": "button_secondary",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "pressed",
+      "focus",
+      "disabled"
+    ],
+    "text_slots": [
+      {
+        "align": "center",
+        "baseline": 41,
+        "role": "label",
+        "size": 24,
+        "x": 140
+      }
+    ]
+  },
+  {
+    "dimensions": [
+      280,
+      64
+    ],
+    "family": "component",
+    "id": "button_danger",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "pressed",
+      "focus",
+      "disabled"
+    ],
+    "text_slots": [
+      {
+        "align": "center",
+        "baseline": 41,
+        "role": "label",
+        "size": 24,
+        "x": 140
+      }
+    ]
+  },
+  {
+    "dimensions": [
+      180,
+      52
+    ],
+    "family": "component",
+    "id": "tab",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "focus",
+      "disabled",
+      "active"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      360,
+      64
+    ],
+    "family": "component",
+    "id": "input",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "focus",
+      "disabled",
+      "warning"
+    ],
+    "text_slots": [
+      {
+        "align": "left",
+        "baseline": 40,
+        "role": "value",
+        "size": 22,
+        "x": 20
+      }
+    ]
+  },
+  {
+    "dimensions": [
+      360,
+      64
+    ],
+    "family": "component",
+    "id": "dropdown",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "focus",
+      "disabled"
+    ],
+    "text_slots": [
+      {
+        "align": "left",
+        "baseline": 40,
+        "role": "value",
+        "size": 22,
+        "x": 20
+      }
+    ]
+  },
+  {
+    "dimensions": [
+      48,
+      48
+    ],
+    "family": "component",
+    "id": "checkbox",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "focus",
+      "disabled",
+      "active"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      96,
+      48
+    ],
+    "family": "component",
+    "id": "toggle",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "focus",
+      "disabled",
+      "active"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      360,
+      48
+    ],
+    "family": "component",
+    "id": "slider",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "focus",
+      "disabled"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      48,
+      48
+    ],
+    "family": "component",
+    "id": "radio",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "focus",
+      "disabled",
+      "active"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      48,
+      48
+    ],
+    "family": "component",
+    "id": "keycap",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      512,
+      256
+    ],
+    "family": "component",
+    "id": "panel",
+    "nine_slice": [
+      12,
+      12,
+      12,
+      12
+    ],
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      320,
+      92
+    ],
+    "family": "component",
+    "id": "tooltip",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      400,
+      84
+    ],
+    "family": "component",
+    "id": "toast",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "warning"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      304,
+      104
+    ],
+    "family": "component",
+    "id": "health",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "warning"
+    ],
+    "text_slots": [
+      {
+        "align": "left",
+        "baseline": 58,
+        "role": "value",
+        "size": 54,
+        "x": 42
+      },
+      {
+        "align": "left",
+        "baseline": 54,
+        "role": "maximum",
+        "size": 18,
+        "x": 135
+      },
+      {
+        "align": "left",
+        "baseline": 102,
+        "role": "label",
+        "size": 15,
+        "x": 0
+      }
+    ]
+  },
+  {
+    "dimensions": [
+      304,
+      76
+    ],
+    "family": "component",
+    "id": "shield",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      300,
+      112
+    ],
+    "family": "component",
+    "id": "ammo",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "warning"
+    ],
+    "text_slots": [
+      {
+        "align": "left",
+        "baseline": 56,
+        "role": "magazine",
+        "size": 58,
+        "x": 150
+      },
+      {
+        "align": "left",
+        "baseline": 53,
+        "role": "reserve",
+        "size": 25,
+        "x": 226
+      },
+      {
+        "align": "left",
+        "baseline": 83,
+        "role": "weapon_name",
+        "size": 16,
+        "x": 150
+      }
+    ]
+  },
+  {
+    "dimensions": [
+      96,
+      112
+    ],
+    "family": "component",
+    "id": "ability",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "active",
+      "disabled",
+      "cooldown"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      120,
+      112
+    ],
+    "family": "component",
+    "id": "inventory_slot",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "active",
+      "disabled",
+      "empty"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      300,
+      172
+    ],
+    "family": "component",
+    "id": "weapon_card",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "hover",
+      "active",
+      "disabled"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      440,
+      56
+    ],
+    "family": "component",
+    "id": "killfeed",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      300,
+      76
+    ],
+    "family": "component",
+    "id": "teammate",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      240,
+      64
+    ],
+    "family": "component",
+    "id": "nameplate",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      320,
+      76
+    ],
+    "family": "component",
+    "id": "objective",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "warning"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      360,
+      72
+    ],
+    "family": "component",
+    "id": "interaction",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      320,
+      88
+    ],
+    "family": "component",
+    "id": "round_timer",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": [
+      {
+        "align": "left",
+        "baseline": 57,
+        "role": "ally_score",
+        "size": 48,
+        "x": 26
+      },
+      {
+        "align": "center",
+        "baseline": 54,
+        "role": "clock",
+        "size": 36,
+        "x": 160
+      },
+      {
+        "align": "left",
+        "baseline": 57,
+        "role": "enemy_score",
+        "size": 48,
+        "x": 251
+      }
+    ]
+  },
+  {
+    "dimensions": [
+      440,
+      64
+    ],
+    "family": "component",
+    "id": "xp_progress",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      160,
+      40
+    ],
+    "family": "component",
+    "id": "rarity",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      128,
+      128
+    ],
+    "family": "component",
+    "id": "crosshair",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      128,
+      128
+    ],
+    "family": "component",
+    "id": "hitmarker",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "warning"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      256,
+      256
+    ],
+    "family": "component",
+    "id": "damage_direction",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      256,
+      288
+    ],
+    "family": "component",
+    "id": "minimap",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      600,
+      56
+    ],
+    "family": "component",
+    "id": "compass",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1080,
+      64
+    ],
+    "family": "component",
+    "id": "scoreboard_row",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      96,
+      96
+    ],
+    "family": "component",
+    "id": "loading",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      128,
+      128
+    ],
+    "family": "component",
+    "id": "rank_badge",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      440,
+      384
+    ],
+    "family": "component",
+    "id": "combat_report",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      420,
+      84
+    ],
+    "family": "component",
+    "id": "spectator",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      420,
+      128
+    ],
+    "family": "component",
+    "id": "respawn",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      720,
+      160
+    ],
+    "family": "component",
+    "id": "match_banner",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      128,
+      80
+    ],
+    "family": "component",
+    "id": "damage_number",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "warning"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      160,
+      120
+    ],
+    "family": "component",
+    "id": "world_ping",
+    "nine_slice": null,
+    "states": [
+      "normal",
+      "warning"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      400,
+      112
+    ],
+    "family": "component",
+    "id": "quest_tracker",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      400,
+      84
+    ],
+    "family": "component",
+    "id": "pickup",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      320,
+      76
+    ],
+    "family": "component",
+    "id": "resource_counter",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      24,
+      240
+    ],
+    "family": "component",
+    "id": "scrollbar",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      128,
+      128
+    ],
+    "family": "component",
+    "id": "reticle_dot",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      128,
+      128
+    ],
+    "family": "component",
+    "id": "reticle_circle",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      128,
+      128
+    ],
+    "family": "component",
+    "id": "reticle_shotgun",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "hud_tactical",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "hud_battle_royale",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "armory",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "inventory",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "scoreboard",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "settings",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "pause",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "lobby",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "results",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "style_board",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  },
+  {
+    "dimensions": [
+      1920,
+      1080
+    ],
+    "family": "screen",
+    "id": "icon_atlas",
+    "nine_slice": null,
+    "states": [
+      "normal"
+    ],
+    "text_slots": []
+  }
+]

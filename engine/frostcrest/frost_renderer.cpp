@@ -58,6 +58,46 @@ float4 PSMain(PSInput input) : SV_TARGET
 }
 )";
 
+constexpr const char* kFrostVertexGlsl = R"(#version 300 es
+precision highp float;
+
+layout(std140) uniform CameraCB {
+    mat4 uViewProj;
+};
+
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec4 aCol;
+
+out vec2 vUv;
+out vec4 vCol;
+
+void main() {
+    vec4 pos = uViewProj * vec4(aPos, 1.0);
+    pos.z = pos.z * 2.0 - pos.w;
+    gl_Position = pos;
+    vUv = aUv;
+    vCol = aCol;
+}
+)";
+
+constexpr const char* kFrostPixelGlsl = R"(#version 300 es
+precision highp float;
+
+uniform sampler2D uTex0;
+
+in vec2 vUv;
+in vec4 vCol;
+out vec4 oColor;
+
+void main() {
+    vec4 tex = texture(uTex0, vUv);
+    vec4 outCol = tex * vCol;
+    if (outCol.a < 0.004) discard;
+    oColor = outCol;
+}
+)";
+
 } // namespace
 
 FrostRenderer::FrostRenderer(RHI::IRHIDevice& device) noexcept : device_(device) {}
@@ -112,7 +152,8 @@ Result<void> FrostRenderer::buildPipelines() {
 Result<void> FrostRenderer::initialize() {
     if (initialized_) return Result<void>::ok();
 
-    auto shRes = device_.createShader({kFrostVertexHlsl, kFrostPixelHlsl, "VSMain", "PSMain"});
+    auto shRes = device_.createShader({kFrostVertexHlsl, kFrostPixelHlsl, "VSMain", "PSMain",
+                                     kFrostVertexGlsl, kFrostPixelGlsl});
     if (!shRes) return Result<void>::err(shRes.error());
     shader_ = shRes.value();
 

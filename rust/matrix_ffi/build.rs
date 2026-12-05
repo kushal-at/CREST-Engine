@@ -59,15 +59,26 @@ fn copy_runtime_dll(bin_dir: &Path) {
         return;
     }
 
+    let copy_checked = |dst: PathBuf| {
+        if let Err(err) = fs::copy(&src, &dst) {
+            println!(
+                "cargo:warning=Failed to copy {} to {}: {}",
+                src.display(),
+                dst.display(),
+                err
+            );
+        }
+    };
+
     if let Ok(out_dir) = env::var("OUT_DIR") {
         let out_path = PathBuf::from(&out_dir);
-        let _ = fs::copy(&src, out_path.join(dll_name));
+        copy_checked(out_path.join(dll_name));
         // OUT_DIR is <target>/<triple?>/<profile>/build/<pkg-hash>/out
         if let Some(profile_dir) = out_path.ancestors().nth(3) {
-            let _ = fs::copy(&src, profile_dir.join(dll_name));
+            copy_checked(profile_dir.join(dll_name));
             let deps_dir = profile_dir.join("deps");
             if deps_dir.exists() {
-                let _ = fs::copy(&src, deps_dir.join(dll_name));
+                copy_checked(deps_dir.join(dll_name));
             }
         }
     }

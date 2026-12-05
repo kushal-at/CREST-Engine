@@ -33,6 +33,16 @@ void TileMap::registerTile(TileDefinition def) {
     definitions_.insert_or_assign(def.id, def);
 }
 
+void TileMap::setTileset(std::string texturePath, std::uint32_t cols, std::uint32_t rows) {
+    tilesetPath_ = std::move(texturePath);
+    tilesetCols_ = std::max(1u, cols);
+    tilesetRows_ = std::max(1u, rows);
+}
+
+void TileMap::clear() noexcept {
+    chunks_.clear();
+}
+
 void TileMap::setTile(std::int32_t tx, std::int32_t ty, std::uint16_t tileId) {
     const std::int32_t cx = floorDiv16(tx);
     const std::int32_t cy = floorDiv16(ty);
@@ -131,7 +141,8 @@ std::uint8_t TileMap::autoTileMask4(std::int32_t tx, std::int32_t ty, std::uint1
 }
 
 void TileMap::render(Renderer2D& renderer, const Camera2D& camera, Texture2D tilesetTex,
-                     std::uint32_t tilesPerRow, double elapsedSeconds, std::int16_t layer) const {
+                     std::uint32_t tilesPerRow, double elapsedSeconds, std::int16_t layer,
+                     std::uint32_t tilesPerColumn) const {
     const float halfW = (static_cast<float>(camera.viewportWidth) * 0.5f) / std::max(0.05f, camera.zoom);
     const float halfH = (static_cast<float>(camera.viewportHeight) * 0.5f) / std::max(0.05f, camera.zoom);
     const float minX = camera.position.x - halfW - tileWidth_ * 2.0f;
@@ -140,7 +151,15 @@ void TileMap::render(Renderer2D& renderer, const Camera2D& camera, Texture2D til
     const float maxY = camera.position.y + halfH + tileHeight_ * 2.0f;
 
     const Texture2D tex = tilesetTex.isValid() ? tilesetTex : renderer.whiteTexture();
-    const std::uint32_t cols = std::max(1u, tilesPerRow);
+    const std::uint32_t cols = std::max(1u, tilesPerRow > 0u ? tilesPerRow : tilesetCols_);
+    std::uint32_t rows = (tilesPerColumn > 0u)
+                             ? tilesPerColumn
+                             : (tilesetRows_ > 1u ? tilesetRows_ : cols);
+    if (tilesetTex.isValid() && tilesetTex.width > 0u && tilesetTex.height > 0u &&
+        tilesPerColumn == 0u && tilesetRows_ <= 1u && tilesetTex.width != tilesetTex.height) {
+        const std::uint32_t cellW = std::max(1u, tilesetTex.width / cols);
+        rows = std::max(1u, tilesetTex.height / cellW);
+    }
 
     for (const auto& [key, chunk] : chunks_) {
         (void)key;
@@ -176,11 +195,12 @@ void TileMap::render(Renderer2D& renderer, const Camera2D& camera, Texture2D til
                 s.size = {tileWidth_, tileHeight_};
                 s.color = tint;
                 s.layer = layer;
-                if (tilesetTex.isValid() && cols > 1) {
-                    const float inv = 1.0f / static_cast<float>(cols);
-                    s.uv = {static_cast<float>(visualId % cols) * inv,
-                            static_cast<float>(visualId / cols) * inv,
-                            inv, inv};
+                if (tilesetTex.isValid() && (cols > 1u || rows > 1u)) {
+                    const float invU = 1.0f / static_cast<float>(cols);
+                    const float invV = 1.0f / static_cast<float>(rows);
+                    s.uv = {static_cast<float>(visualId % cols) * invU,
+                            static_cast<float>(visualId / cols) * invV,
+                            invU, invV};
                 }
                 renderer.drawSprite(s);
             }
@@ -193,6 +213,24 @@ std::string TileMap::serializeToText() const {
     os << "matrix_tiles_version=1\n";
     os << "tile_size=" << tileWidth_ << "," << tileHeight_ << "\n";
     os << "projection=" << static_cast<int>(projection_) << "\n";
+    if (!tilesetPath_.empty()) {
+        os << "tileset=" << tilesetPath_ << "\n";
+    }
+    if (tilesetCols_ > 1u || tilesetRows_ > 1u) {
+        os << "tileset_grid=" << tilesetCols_ << "," << tilesetRows_ << "\n";
+    }
+    std::vector<std::uint16_t> defIds;
+    defIds.reserve(definitions_.size());
+    for (const auto& [id, _] : definitions_) {
+        defIds.push_back(id);
+    }
+    std::sort(defIds.begin(), defIds.end());
+    for (const auto id : defIds) {
+        const auto& d = definitions_.at(id);
+        os << "def " << d.id << " " << (d.solid ? 1 : 0) << " " << (d.animated ? 1 : 0) << " "
+           << d.frameCount << " " << d.animFps << " " << d.tint.r << " " << d.tint.g << " "
+           << d.tint.b << " " << d.tint.a << "\n";
+    }
     for (const auto& [key, chunk] : chunks_) {
         (void)key;
         for (std::uint32_t ly = 0; ly < TileChunk::kChunkSize; ++ly) {
@@ -213,8 +251,14 @@ Result<void> TileMap::deserializeFromText(const std::string& text) {
     std::string line;
     bool sawVersion = false;
     chunks_.clear();
+    tilesetPath_.clear();
+    tilesetCols_ = 1;
+    tilesetRows_ = 1;
 
     while (std::getline(is, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
         if (line.rfind("matrix_tiles_version=1", 0) == 0) {
             sawVersion = true;
         } else if (line.rfind("tile_size=", 0) == 0) {
@@ -235,6 +279,35 @@ Result<void> TileMap::deserializeFromText(const std::string& text) {
             int projInt = 0;
             if ((ls >> projInt) && projInt >= 0 && projInt <= 2) {
                 projection_ = static_cast<MapProjection>(projInt);
+            }
+        } else if (line.rfind("tileset=", 0) == 0) {
+            std::string p = line.substr(8);
+            if (p.size() >= 2 && p.front() == '"' && p.back() == '"') {
+                p = p.substr(1, p.size() - 2);
+            }
+            tilesetPath_ = std::move(p);
+        } else if (line.rfind("tileset_grid=", 0) == 0) {
+            std::string rest = line.substr(13);
+            const auto comma = rest.find(',');
+            if (comma != std::string::npos) {
+                rest[comma] = ' ';
+                std::istringstream ls(rest);
+                std::uint32_t c = 1, r = 1;
+                if ((ls >> c >> r) && c >= 1u && r >= 1u) {
+                    tilesetCols_ = c;
+                    tilesetRows_ = r;
+                }
+            }
+        } else if (line.rfind("def ", 0) == 0) {
+            std::istringstream ls(line.substr(4));
+            TileDefinition def;
+            int solid = 0, anim = 0;
+            if (ls >> def.id >> solid >> anim >> def.frameCount >> def.animFps >>
+                def.tint.r >> def.tint.g >> def.tint.b >> def.tint.a) {
+                def.solid = (solid != 0);
+                def.animated = (anim != 0);
+                def.frameCount = std::max(1u, def.frameCount);
+                registerTile(def);
             }
         } else if (line.rfind("t ", 0) == 0) {
             std::istringstream ls(line.substr(2));

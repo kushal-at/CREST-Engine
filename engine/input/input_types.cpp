@@ -93,4 +93,39 @@ const char* mouseButtonName(MouseButton button) noexcept {
     return "Unknown";
 }
 
+const char* gamepadButtonName(GamepadButton button) noexcept {
+    switch (button) {
+    case GamepadButton::A: return "GamepadA";
+    case GamepadButton::B: return "GamepadB";
+    case GamepadButton::X: return "GamepadX";
+    case GamepadButton::Y: return "GamepadY";
+    case GamepadButton::LeftBumper: return "LeftBumper";
+    case GamepadButton::RightBumper: return "RightBumper";
+    case GamepadButton::Back: return "Back";
+    case GamepadButton::Start: return "Start";
+    case GamepadButton::Guide: return "Guide";
+    case GamepadButton::LeftThumb: return "LeftThumb";
+    case GamepadButton::RightThumb: return "RightThumb";
+    case GamepadButton::DPadUp: return "DPadUp";
+    case GamepadButton::DPadRight: return "DPadRight";
+    case GamepadButton::DPadDown: return "DPadDown";
+    case GamepadButton::DPadLeft: return "DPadLeft";
+    case GamepadButton::Count: return "Invalid";
+    }
+    return "Unknown";
+}
+
+const char* gamepadAxisName(GamepadAxis axis) noexcept {
+    switch (axis) {
+    case GamepadAxis::LeftX: return "LeftX";
+    case GamepadAxis::LeftY: return "LeftY";
+    case GamepadAxis::RightX: return "RightX";
+    case GamepadAxis::RightY: return "RightY";
+    case GamepadAxis::LeftTrigger: return "LeftTrigger";
+    case GamepadAxis::RightTrigger: return "RightTrigger";
+    case GamepadAxis::Count: return "Invalid";
+    }
+    return "Unknown";
+}
+
 } // namespace Matrix

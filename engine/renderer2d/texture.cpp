@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <limits>
 
 namespace Matrix {
 
@@ -53,15 +54,21 @@ Result<ImageData> decodeBmp(const std::uint8_t* bytes, std::size_t size) {
     }
     const std::uint32_t w = static_cast<std::uint32_t>(rawW);
     const bool topDown = rawH < 0;
-    const std::uint32_t h = static_cast<std::uint32_t>(topDown ? -rawH : rawH);
-    if (w > ImageLoader::kMaxImageDimension || h > ImageLoader::kMaxImageDimension) {
+    const std::int64_t absH = topDown ? -static_cast<std::int64_t>(rawH) : static_cast<std::int64_t>(rawH);
+    if (w > ImageLoader::kMaxImageDimension || absH <= 0 ||
+        absH > static_cast<std::int64_t>(ImageLoader::kMaxImageDimension)) {
         return Result<ImageData>::err(ErrorCode::InvalidArgument, "BMP exceeds max image dimension");
     }
+    const std::uint32_t h = static_cast<std::uint32_t>(absH);
 
     const std::size_t bytesPerPx = static_cast<std::size_t>(bpp / 8);
     const std::size_t rowStride = ((static_cast<std::size_t>(w) * bytesPerPx + 3u) / 4u) * 4u;
-    const std::size_t needed = static_cast<std::size_t>(pixelOffset) + rowStride * h;
-    if (pixelOffset >= size || needed > size) {
+    if (pixelOffset >= size || rowStride == 0u ||
+        h > (std::numeric_limits<std::size_t>::max() - static_cast<std::size_t>(pixelOffset)) / rowStride) {
+        return Result<ImageData>::err(ErrorCode::IoFailure, "Truncated BMP pixel data");
+    }
+    const std::size_t needed = static_cast<std::size_t>(pixelOffset) + rowStride * static_cast<std::size_t>(h);
+    if (needed > size) {
         return Result<ImageData>::err(ErrorCode::IoFailure, "Truncated BMP pixel data");
     }
 
@@ -638,8 +645,32 @@ Result<ImageData> decodePng(const std::uint8_t* bytes, std::size_t size) {
         return Result<ImageData>::err(ErrorCode::NotSupported, "Unsupported PNG color/bit depth");
     }
 
+    static constexpr std::uint32_t kAdam7[7][4] = {
+        {0, 0, 8, 8},
+        {4, 0, 8, 8},
+        {0, 4, 4, 8},
+        {2, 0, 4, 4},
+        {0, 2, 2, 4},
+        {1, 0, 2, 2},
+        {0, 1, 1, 2},
+    };
     const std::size_t bitsPerPixel = static_cast<std::size_t>(channels) * bitDepth;
-    const std::size_t maxRawBytes = (static_cast<std::size_t>(h) * ((static_cast<std::size_t>(w) * bitsPerPixel + 7u) / 8u + 1u)) + 1024u;
+    std::size_t exactRawBytes = 0u;
+    auto accumulatePass = [&](std::uint32_t x0, std::uint32_t y0, std::uint32_t xStep, std::uint32_t yStep) {
+        if (x0 >= w || y0 >= h) return;
+        const std::uint32_t passW = (w - x0 + xStep - 1u) / xStep;
+        const std::uint32_t passH = (h - y0 + yStep - 1u) / yStep;
+        const std::size_t scanBytes = (static_cast<std::size_t>(passW) * bitsPerPixel + 7u) / 8u;
+        exactRawBytes += static_cast<std::size_t>(passH) * (1u + scanBytes);
+    };
+    if (interlace == 0u) {
+        accumulatePass(0u, 0u, 1u, 1u);
+    } else {
+        for (const auto& p : kAdam7) {
+            accumulatePass(p[0], p[1], p[2], p[3]);
+        }
+    }
+    const std::size_t maxRawBytes = exactRawBytes + 1024u;
     auto inflatedRes = inflateZlib(idat.data(), idat.size(), std::max<std::size_t>(maxRawBytes, 64u * 1024u));
     if (!inflatedRes) {
         return Result<ImageData>::err(inflatedRes.error());
@@ -694,38 +725,60 @@ Result<ImageData> decodePng(const std::uint8_t* bytes, std::size_t size) {
                 const std::uint32_t outX = x0 + px * xStep;
                 std::uint8_t* dst = img.rgbaPixels.data() + (static_cast<std::size_t>(outY) * w + outX) * 4u;
 
-                auto readSample8 = [&](std::uint32_t chIdx) -> std::uint8_t {
+                auto readRawSample = [&](std::uint32_t chIdx) -> std::uint16_t {
                     if (bitDepth == 8u) {
                         return curRow[static_cast<std::size_t>(px) * channels + chIdx];
                     }
                     if (bitDepth == 16u) {
-                        return curRow[(static_cast<std::size_t>(px) * channels + chIdx) * 2u];
+                        const std::size_t off = (static_cast<std::size_t>(px) * channels + chIdx) * 2u;
+                        return static_cast<std::uint16_t>((static_cast<std::uint16_t>(curRow[off]) << 8u) |
+                                                          curRow[off + 1u]);
                     }
                     const std::size_t bitOff = static_cast<std::size_t>(px) * bitDepth;
                     const std::uint8_t byteVal = curRow[bitOff >> 3u];
                     const std::uint32_t shift = 8u - bitDepth - static_cast<std::uint32_t>(bitOff & 7u);
                     const std::uint32_t mask = (1u << bitDepth) - 1u;
-                    const std::uint32_t v = (byteVal >> shift) & mask;
-                    return (colorType == 3u) ? static_cast<std::uint8_t>(v)
-                                             : static_cast<std::uint8_t>((v * 255u) / mask);
+                    return static_cast<std::uint16_t>((byteVal >> shift) & mask);
+                };
+
+                auto readSample8 = [&](std::uint32_t chIdx) -> std::uint8_t {
+                    const std::uint16_t rawVal = readRawSample(chIdx);
+                    if (bitDepth == 8u) {
+                        return static_cast<std::uint8_t>(rawVal);
+                    }
+                    if (bitDepth == 16u) {
+                        return static_cast<std::uint8_t>(rawVal >> 8u);
+                    }
+                    const std::uint32_t mask = (1u << bitDepth) - 1u;
+                    return (colorType == 3u) ? static_cast<std::uint8_t>(rawVal)
+                                             : static_cast<std::uint8_t>((static_cast<std::uint32_t>(rawVal) * 255u) / mask);
                 };
 
                 if (colorType == 0u) {
+                    const std::uint16_t rawG = readRawSample(0u);
                     const std::uint8_t g = readSample8(0u);
                     dst[0] = g;
                     dst[1] = g;
                     dst[2] = g;
-                    dst[3] = (trns.size() >= 2u &&
-                              ((bitDepth == 8u && g == trns[1]) ||
-                               (bitDepth == 16u && curRow[static_cast<std::size_t>(px) * 2u] == trns[0] &&
-                                curRow[static_cast<std::size_t>(px) * 2u + 1u] == trns[1])))
-                                 ? 0u
-                                 : 255u;
+                    const std::uint16_t trnsVal = (trns.size() >= 2u)
+                        ? static_cast<std::uint16_t>((static_cast<std::uint16_t>(trns[0]) << 8u) | trns[1])
+                        : 0u;
+                    dst[3] = (trns.size() >= 2u && rawG == trnsVal) ? 0u : 255u;
                 } else if (colorType == 2u) {
+                    const std::uint16_t rRaw = readRawSample(0u);
+                    const std::uint16_t gRaw = readRawSample(1u);
+                    const std::uint16_t bRaw = readRawSample(2u);
                     dst[0] = readSample8(0u);
                     dst[1] = readSample8(1u);
                     dst[2] = readSample8(2u);
-                    dst[3] = (trns.size() >= 6u && bitDepth == 8u && dst[0] == trns[1] && dst[1] == trns[3] && dst[2] == trns[5]) ? 0u : 255u;
+                    bool trans = false;
+                    if (trns.size() >= 6u) {
+                        const std::uint16_t tr = static_cast<std::uint16_t>((static_cast<std::uint16_t>(trns[0]) << 8u) | trns[1]);
+                        const std::uint16_t tg = static_cast<std::uint16_t>((static_cast<std::uint16_t>(trns[2]) << 8u) | trns[3]);
+                        const std::uint16_t tb = static_cast<std::uint16_t>((static_cast<std::uint16_t>(trns[4]) << 8u) | trns[5]);
+                        trans = (rRaw == tr && gRaw == tg && bRaw == tb);
+                    }
+                    dst[3] = trans ? 0u : 255u;
                 } else if (colorType == 3u) {
                     const std::size_t idx = readSample8(0u);
                     if (idx * 3u + 2u >= palette.size()) {
@@ -759,15 +812,6 @@ Result<ImageData> decodePng(const std::uint8_t* bytes, std::size_t size) {
             return Result<ImageData>::err(res.error());
         }
     } else {
-        static constexpr std::uint32_t kAdam7[7][4] = {
-            {0, 0, 8, 8},
-            {4, 0, 8, 8},
-            {0, 4, 4, 8},
-            {2, 0, 4, 4},
-            {0, 2, 2, 4},
-            {1, 0, 2, 2},
-            {0, 1, 1, 2},
-        };
         for (const auto& p : kAdam7) {
             auto res = decodePass(p[0], p[1], p[2], p[3]);
             if (!res) {

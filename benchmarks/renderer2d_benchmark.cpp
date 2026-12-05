@@ -41,12 +41,18 @@ PercentileSummary summarize(std::vector<double> samples) {
     return s;
 }
 
-void runWorkload(Matrix::RHI::BackendKind backend,
-                 const char* label,
-                 int spriteCount,
-                 bool animated,
-                 int warmupFrames,
-                 int measuredFrames) {
+enum class WorkloadStatus {
+    Passed,
+    Skipped,
+    Failed
+};
+
+WorkloadStatus runWorkload(Matrix::RHI::BackendKind backend,
+                           const char* label,
+                           int spriteCount,
+                           bool animated,
+                           int warmupFrames,
+                           int measuredFrames) {
     Matrix::RHI::DeviceDesc desc;
     desc.backend = backend;
     desc.nativeWindowHandle = nullptr;
@@ -56,20 +62,26 @@ void runWorkload(Matrix::RHI::BackendKind backend,
 
     auto devRes = Matrix::RHI::createRHIDevice(desc);
     if (!devRes) {
-        std::printf("[%s] skipped: %s\n", label, devRes.error().message.c_str());
-        return;
+        std::printf("[%s] SKIPPED: %s\n", label, devRes.error().message.c_str());
+        return WorkloadStatus::Skipped;
     }
     auto dev = std::move(devRes).value();
 
     Matrix::Renderer2D renderer(*dev);
     if (!renderer.initialize()) {
         std::printf("[%s] Renderer2D init failed\n", label);
-        return;
+        return WorkloadStatus::Failed;
     }
 
-    auto tex = renderer.createCheckerTexture(32, 32, 8,
-                                             Matrix::Color::cyan(),
-                                             Matrix::Color::blue()).value();
+    auto texRes = renderer.createCheckerTexture(32, 32, 8,
+                                                Matrix::Color::cyan(),
+                                                Matrix::Color::blue());
+    if (!texRes) {
+        std::printf("[%s] createCheckerTexture failed: %s\n", label, texRes.error().message.c_str());
+        renderer.shutdown();
+        return WorkloadStatus::Failed;
+    }
+    auto tex = texRes.value();
 
     Matrix::Camera2D cam;
     cam.setViewport(1920, 1080);
@@ -79,6 +91,7 @@ void runWorkload(Matrix::RHI::BackendKind backend,
 
     Matrix::Renderer2DStats lastStats{};
     const int totalFrames = warmupFrames + measuredFrames;
+    bool workloadOk = true;
 
     for (int f = 0; f < totalFrames; ++f) {
         Matrix::Clock frameClock;
@@ -99,6 +112,7 @@ void runWorkload(Matrix::RHI::BackendKind backend,
         auto res = renderer.endScene();
         if (!res) {
             std::printf("[%s] endScene failed: %s\n", label, res.error().message.c_str());
+            workloadOk = false;
             break;
         }
         const double elapsedMs = frameClock.elapsedSeconds() * 1000.0;
@@ -129,6 +143,7 @@ void runWorkload(Matrix::RHI::BackendKind backend,
 
     renderer.destroyTexture(tex);
     renderer.shutdown();
+    return workloadOk ? WorkloadStatus::Passed : WorkloadStatus::Failed;
 }
 
 } // namespace
@@ -142,14 +157,23 @@ int main(int argc, char** argv) {
     }
 
     std::printf("Matrix Engine Phase 2 Renderer2D Benchmark (warmup=20, measured=%d)\n", frames);
-    runWorkload(Matrix::RHI::BackendKind::Null, "1k_animated_sprites_null", 1000, true, 20, frames);
-    runWorkload(Matrix::RHI::BackendKind::Null, "10k_animated_sprites_null", 10000, true, 20, frames);
-    runWorkload(Matrix::RHI::BackendKind::Null, "100k_simple_sprites_null", 100000, false, 10, std::min(frames, 30));
+    int passed = 0;
+    int skipped = 0;
+    int failed = 0;
+    auto record = [&](WorkloadStatus st) {
+        if (st == WorkloadStatus::Passed) ++passed;
+        else if (st == WorkloadStatus::Skipped) ++skipped;
+        else ++failed;
+    };
+    record(runWorkload(Matrix::RHI::BackendKind::Null, "1k_animated_sprites_null", 1000, true, 20, frames));
+    record(runWorkload(Matrix::RHI::BackendKind::Null, "10k_animated_sprites_null", 10000, true, 20, frames));
+    record(runWorkload(Matrix::RHI::BackendKind::Null, "100k_simple_sprites_null", 100000, false, 10, std::min(frames, 30)));
 
 #if defined(_WIN32)
-    runWorkload(Matrix::RHI::BackendKind::Direct3D12, "1k_animated_sprites_d3d12", 1000, true, 20, frames);
-    runWorkload(Matrix::RHI::BackendKind::Direct3D12, "10k_animated_sprites_d3d12", 10000, true, 20, frames);
-    runWorkload(Matrix::RHI::BackendKind::Direct3D12, "100k_simple_sprites_d3d12", 100000, false, 10, std::min(frames, 30));
+    record(runWorkload(Matrix::RHI::BackendKind::Direct3D12, "1k_animated_sprites_d3d12", 1000, true, 20, frames));
+    record(runWorkload(Matrix::RHI::BackendKind::Direct3D12, "10k_animated_sprites_d3d12", 10000, true, 20, frames));
+    record(runWorkload(Matrix::RHI::BackendKind::Direct3D12, "100k_simple_sprites_d3d12", 100000, false, 10, std::min(frames, 30)));
 #endif
-    return 0;
+    std::printf("Summary: passed=%d, skipped=%d, failed=%d\n", passed, skipped, failed);
+    return (failed == 0 && passed > 0) ? 0 : 1;
 }

@@ -23,12 +23,12 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 
-constexpr std::uint32_t kFramesInFlight = 2;
-constexpr std::uint32_t kMaxTextures = 512;
+constexpr std::uint32_t kFramesInFlight = 3;
+constexpr std::uint32_t kMaxTextures = 1024;
 constexpr std::uint32_t kMaxOffscreenRtvs = 64;
 constexpr std::uint32_t kMaxOffscreenDsvs = 64;
 constexpr std::uint32_t kTextureSlotsPerDraw = 8;
-constexpr std::uint32_t kSrvRingPerFrame = 16384; // 2048 draw calls * 8 SRVs per frame
+constexpr std::uint32_t kSrvRingPerFrame = 32768; // 4096 draw calls * 8 SRVs per frame
 constexpr std::size_t kUploadRingBytesPerFrame = 16u * 1024u * 1024u; // 16 MiB per frame
 
 DXGI_FORMAT toDxgiFormat(TextureFormat fmt) noexcept {
@@ -252,6 +252,7 @@ private:
         std::uint32_t height = 1;
         std::size_t rowPitch = 0;
         std::size_t alignedPitch = 0;
+        std::uint32_t subresourceIndex = 0;
         bool isBuffer = true;
         D3D12_RESOURCE_STATES beforeState = D3D12_RESOURCE_STATE_COPY_DEST;
         D3D12_RESOURCE_STATES afterState = D3D12_RESOURCE_STATE_COMMON;
@@ -282,7 +283,8 @@ private:
                                std::size_t rowPitch,
                                bool isBuffer,
                                D3D12_RESOURCE_STATES beforeState,
-                               D3D12_RESOURCE_STATES afterState);
+                               D3D12_RESOURCE_STATES afterState,
+                               std::uint32_t subresourceIndex = 0);
     void recordPendingUploads();
     void retireFrameDeletes(FrameContext& fc) noexcept;
     void transitionResource(ID3D12Resource* res,
@@ -308,7 +310,7 @@ private:
     std::array<ComPtr<ID3D12Resource>, kFramesInFlight> offscreenBackbuffers_;
     std::array<ComPtr<ID3D12Resource>, kFramesInFlight> mainDepthBuffers_;
     std::array<D3D12_RESOURCE_STATES, kFramesInFlight> offscreenStates_{
-        D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON};
+        D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON};
     std::uint32_t lastPresentedFrameIndex_ = 0;
 
     ComPtr<ID3D12Resource> fallbackWhiteTex_;
@@ -355,9 +357,10 @@ private:
     TextureHandle activeRenderTarget_{};
     TextureHandle activeDepthTarget_{};
     std::array<D3D12_RESOURCE_STATES, kFramesInFlight> swapchainStates_{
-        D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_PRESENT};
+        D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_PRESENT};
     std::array<TextureHandle, kTextureSlotsPerDraw> boundTextures_{};
     bool srvTableDirty_ = true;
+    bool srvRingWarned_ = false;
 
     RHIStats frameStats_{};
     RHIStats lastStats_{};
@@ -635,11 +638,13 @@ Result<void> D3D12RHIDevice::createRootSignature() {
     samplers[0].ShaderRegister = 0;
     samplers[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
-    // s1: Linear
+    // s1: Anisotropic linear wrap for crisp 3D surfaces at oblique angles
     samplers[1] = samplers[0];
-    samplers[1].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+    samplers[1].Filter = D3D12_FILTER_ANISOTROPIC;
+    samplers[1].MaxAnisotropy = 8;
     samplers[1].AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     samplers[1].AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    samplers[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     samplers[1].ShaderRegister = 1;
 
     // s2: Shadow Comparison PCF
@@ -833,7 +838,11 @@ Result<void> D3D12RHIDevice::enqueueUpload(ID3D12Resource* dest,
                                            std::size_t rowPitch,
                                            bool isBuffer,
                                            D3D12_RESOURCE_STATES beforeState,
-                                           D3D12_RESOURCE_STATES afterState) {
+                                           D3D12_RESOURCE_STATES afterState,
+                                           std::uint32_t subresourceIndex) {
+    if (dest == nullptr || srcData == nullptr || rowPitch == 0u || (!isBuffer && height == 0u)) {
+        return Result<void>::err(ErrorCode::InvalidArgument, "Null or empty upload source");
+    }
     const std::size_t alignedPitch =
         isBuffer ? rowPitch : alignUp(rowPitch, D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
     const std::size_t stagingBytes = isBuffer ? rowPitch : alignedPitch * height;
@@ -880,6 +889,7 @@ Result<void> D3D12RHIDevice::enqueueUpload(ID3D12Resource* dest,
     up.height = height;
     up.rowPitch = rowPitch;
     up.alignedPitch = alignedPitch;
+    up.subresourceIndex = subresourceIndex;
     up.isBuffer = isBuffer;
     up.beforeState = beforeState;
     up.afterState = afterState;
@@ -909,7 +919,7 @@ void D3D12RHIDevice::recordPendingUploads() {
             D3D12_TEXTURE_COPY_LOCATION dstLoc{};
             dstLoc.pResource = up.dest.Get();
             dstLoc.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-            dstLoc.SubresourceIndex = 0;
+            dstLoc.SubresourceIndex = up.subresourceIndex;
 
             D3D12_TEXTURE_COPY_LOCATION srcLoc{};
             srcLoc.pResource = up.staging.Get();
@@ -924,13 +934,15 @@ void D3D12RHIDevice::recordPendingUploads() {
             cmdList_->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, nullptr);
         }
 
-        D3D12_RESOURCE_BARRIER toAfter{};
-        toAfter.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        toAfter.Transition.pResource = up.dest.Get();
-        toAfter.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
-        toAfter.Transition.StateAfter = up.afterState;
-        toAfter.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        cmdList_->ResourceBarrier(1, &toAfter);
+        if (up.afterState != D3D12_RESOURCE_STATE_COPY_DEST) {
+            D3D12_RESOURCE_BARRIER toAfter{};
+            toAfter.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            toAfter.Transition.pResource = up.dest.Get();
+            toAfter.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+            toAfter.Transition.StateAfter = up.afterState;
+            toAfter.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            cmdList_->ResourceBarrier(1, &toAfter);
+        }
 
         fc.retiredResources.push_back(std::move(up.staging));
     }
@@ -1023,7 +1035,8 @@ Result<void> D3D12RHIDevice::updateBuffer(BufferHandle handle,
     if (!buf->dynamic) {
         return Result<void>::err(ErrorCode::InvalidState, "Cannot update static buffer via upload ring");
     }
-    if (data == nullptr || sizeBytes == 0 || offsetBytes + sizeBytes > buf->sizeBytes) {
+    if (data == nullptr || sizeBytes == 0 || offsetBytes > buf->sizeBytes ||
+        sizeBytes > buf->sizeBytes - offsetBytes) {
         return Result<void>::err(ErrorCode::InvalidArgument, "Dynamic buffer update out of bounds");
     }
 
@@ -1032,7 +1045,8 @@ Result<void> D3D12RHIDevice::updateBuffer(BufferHandle handle,
     const std::size_t allocSize = alignUp(sizeBytes, align);
     const std::size_t alignedOffset = alignUp(fc.uploadOffset, align);
 
-    if (alignedOffset + allocSize > kUploadRingBytesPerFrame) {
+    if (allocSize < sizeBytes || alignedOffset > kUploadRingBytesPerFrame ||
+        allocSize > kUploadRingBytesPerFrame - alignedOffset) {
         return Result<void>::err(ErrorCode::InternalError,
                                  "D3D12 per-frame upload ring buffer exhausted");
     }
@@ -1058,8 +1072,11 @@ void D3D12RHIDevice::destroyBuffer(BufferHandle handle) noexcept {
 }
 
 Result<TextureHandle> D3D12RHIDevice::createTexture(const TextureDesc& desc) {
-    if (desc.width == 0 || desc.height == 0) {
-        return Result<TextureHandle>::err(ErrorCode::InvalidArgument, "Texture dimensions must be > 0");
+    if (desc.width == 0 || desc.height == 0 ||
+        desc.width > D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION ||
+        desc.height > D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION) {
+        return Result<TextureHandle>::err(ErrorCode::InvalidArgument,
+                                          "Texture dimensions must be within [1, 16384]");
     }
 
     std::uint32_t srvSlot = UINT32_MAX;
@@ -1098,6 +1115,21 @@ Result<TextureHandle> D3D12RHIDevice::createTexture(const TextureDesc& desc) {
         }
     }
 
+    const bool canGenerateMips =
+        !isDepth && !desc.renderTarget && desc.initialData != nullptr &&
+        (desc.format == TextureFormat::RGBA8Unorm || desc.format == TextureFormat::BGRA8Unorm) &&
+        (desc.width > 1u || desc.height > 1u);
+    std::uint32_t mipCount = 1u;
+    if (canGenerateMips) {
+        std::uint32_t mw = desc.width;
+        std::uint32_t mh = desc.height;
+        while ((mw > 1u || mh > 1u) && mipCount < 16u) {
+            mw = std::max(1u, mw / 2u);
+            mh = std::max(1u, mh / 2u);
+            ++mipCount;
+        }
+    }
+
     D3D12_HEAP_PROPERTIES heapProps{};
     heapProps.Type = D3D12_HEAP_TYPE_DEFAULT;
     D3D12_RESOURCE_DESC rDesc{};
@@ -1105,7 +1137,7 @@ Result<TextureHandle> D3D12RHIDevice::createTexture(const TextureDesc& desc) {
     rDesc.Width = desc.width;
     rDesc.Height = desc.height;
     rDesc.DepthOrArraySize = 1;
-    rDesc.MipLevels = 1;
+    rDesc.MipLevels = static_cast<UINT16>(mipCount);
     rDesc.Format = toDxgiFormat(desc.format);
     rDesc.SampleDesc.Count = 1;
     if (isDepth) {
@@ -1145,13 +1177,68 @@ Result<TextureHandle> D3D12RHIDevice::createTexture(const TextureDesc& desc) {
     }
 
     if (!isDepth && desc.initialData != nullptr) {
-        const std::size_t rowPitch = static_cast<std::size_t>(desc.width) * bytesPerPixel(desc.format);
-        auto upRes = enqueueUpload(tex.resource.Get(), desc.initialData,
-                                   desc.width, desc.height, rowPitch, false,
-                                   D3D12_RESOURCE_STATE_COPY_DEST,
-                                   D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-        if (!upRes) {
-            return Result<TextureHandle>::err(upRes.error());
+        const std::size_t bpp = bytesPerPixel(desc.format);
+        if (mipCount <= 1u) {
+            const std::size_t rowPitch = static_cast<std::size_t>(desc.width) * bpp;
+            auto upRes = enqueueUpload(tex.resource.Get(), desc.initialData,
+                                       desc.width, desc.height, rowPitch, false,
+                                       D3D12_RESOURCE_STATE_COPY_DEST,
+                                       D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                                       0u);
+            if (!upRes) {
+                return Result<TextureHandle>::err(upRes.error());
+            }
+        } else {
+            const auto* baseBytes = static_cast<const std::uint8_t*>(desc.initialData);
+            std::vector<std::uint8_t> prevMip(baseBytes, baseBytes + static_cast<std::size_t>(desc.width) * desc.height * 4u);
+            std::uint32_t curW = desc.width;
+            std::uint32_t curH = desc.height;
+            auto up0 = enqueueUpload(tex.resource.Get(), prevMip.data(), curW, curH,
+                                     static_cast<std::size_t>(curW) * 4u, false,
+                                     D3D12_RESOURCE_STATE_COPY_DEST,
+                                     D3D12_RESOURCE_STATE_COPY_DEST, 0u);
+            if (!up0) {
+                return Result<TextureHandle>::err(up0.error());
+            }
+            for (std::uint32_t mip = 1u; mip < mipCount; ++mip) {
+                const std::uint32_t nextW = std::max(1u, curW / 2u);
+                const std::uint32_t nextH = std::max(1u, curH / 2u);
+                std::vector<std::uint8_t> nextMip(static_cast<std::size_t>(nextW) * nextH * 4u);
+                for (std::uint32_t y = 0; y < nextH; ++y) {
+                    const std::uint32_t sy0 = std::min(curH - 1u, y * 2u);
+                    const std::uint32_t sy1 = std::min(curH - 1u, y * 2u + 1u);
+                    for (std::uint32_t x = 0; x < nextW; ++x) {
+                        const std::uint32_t sx0 = std::min(curW - 1u, x * 2u);
+                        const std::uint32_t sx1 = std::min(curW - 1u, x * 2u + 1u);
+                        const std::size_t i00 = (static_cast<std::size_t>(sy0) * curW + sx0) * 4u;
+                        const std::size_t i10 = (static_cast<std::size_t>(sy0) * curW + sx1) * 4u;
+                        const std::size_t i01 = (static_cast<std::size_t>(sy1) * curW + sx0) * 4u;
+                        const std::size_t i11 = (static_cast<std::size_t>(sy1) * curW + sx1) * 4u;
+                        const std::size_t dstIdx = (static_cast<std::size_t>(y) * nextW + x) * 4u;
+                        for (std::size_t ch = 0; ch < 4u; ++ch) {
+                            const std::uint32_t sum =
+                                static_cast<std::uint32_t>(prevMip[i00 + ch]) +
+                                static_cast<std::uint32_t>(prevMip[i10 + ch]) +
+                                static_cast<std::uint32_t>(prevMip[i01 + ch]) +
+                                static_cast<std::uint32_t>(prevMip[i11 + ch]);
+                            nextMip[dstIdx + ch] = static_cast<std::uint8_t>((sum + 2u) >> 2u);
+                        }
+                    }
+                }
+                const D3D12_RESOURCE_STATES after =
+                    (mip + 1u == mipCount) ? D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE
+                                           : D3D12_RESOURCE_STATE_COPY_DEST;
+                auto upM = enqueueUpload(tex.resource.Get(), nextMip.data(), nextW, nextH,
+                                         static_cast<std::size_t>(nextW) * 4u, false,
+                                         D3D12_RESOURCE_STATE_COPY_DEST, after, mip);
+                if (!upM) {
+                    return Result<TextureHandle>::err(upM.error());
+                }
+                tex.byteSize += nextMip.size();
+                prevMip = std::move(nextMip);
+                curW = nextW;
+                curH = nextH;
+            }
         }
     }
     tex.currentState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
@@ -1161,7 +1248,7 @@ Result<TextureHandle> D3D12RHIDevice::createTexture(const TextureDesc& desc) {
     srvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     srvDesc.Format = isDepth ? DXGI_FORMAT_R32_FLOAT : rDesc.Format;
     srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-    srvDesc.Texture2D.MipLevels = 1;
+    srvDesc.Texture2D.MipLevels = mipCount;
 
     D3D12_CPU_DESCRIPTOR_HANDLE cpuSrv = srvCpuHeap_->GetCPUDescriptorHandleForHeapStart();
     cpuSrv.ptr += static_cast<SIZE_T>(srvSlot) * srvDescSize_;
@@ -1448,6 +1535,7 @@ Result<void> D3D12RHIDevice::beginFrame() {
     fc.cmdAllocator->Reset();
     fc.uploadOffset = 0;
     fc.srvRingOffset = 0;
+    srvRingWarned_ = false;
 
     if (FAILED(cmdList_->Reset(fc.cmdAllocator.Get(), nullptr))) {
         return Result<void>::err(ErrorCode::PlatformFailure, "CommandList::Reset failed");
@@ -1606,7 +1694,10 @@ void D3D12RHIDevice::flushSrvTableIfNeeded() {
     }
     auto& fc = frames_[frameIndex_];
     if (fc.srvRingOffset + kTextureSlotsPerDraw > kSrvRingPerFrame) {
-        MATRIX_LOG_WARN("Renderer", "D3D12 SRV ring capacity exceeded in a single frame");
+        if (!srvRingWarned_) {
+            srvRingWarned_ = true;
+            MATRIX_LOG_WARN("Renderer", "D3D12 SRV ring capacity exceeded in a single frame");
+        }
         return;
     }
 
@@ -1789,6 +1880,19 @@ void D3D12RHIDevice::waitForFenceValue(std::uint64_t targetValue) noexcept {
 void D3D12RHIDevice::waitIdle() noexcept {
     if (!cmdQueue_ || !fence_) {
         return;
+    }
+    // Drain any queued static resource uploads cleanly before waiting
+    if (!inFrame_ && !pendingUploads_.empty() && cmdList_) {
+        auto& fc = frames_[frameIndex_];
+        waitForFenceValue(fc.fenceValue);
+        if (SUCCEEDED(fc.cmdAllocator->Reset()) &&
+            SUCCEEDED(cmdList_->Reset(fc.cmdAllocator.Get(), nullptr))) {
+            recordPendingUploads();
+            if (SUCCEEDED(cmdList_->Close())) {
+                ID3D12CommandList* lists[] = {cmdList_.Get()};
+                cmdQueue_->ExecuteCommandLists(1, lists);
+            }
+        }
     }
     const std::uint64_t val = nextFenceValue_++;
     if (SUCCEEDED(cmdQueue_->Signal(fence_.Get(), val))) {

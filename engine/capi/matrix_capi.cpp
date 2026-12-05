@@ -21,6 +21,8 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,6 +37,9 @@ struct MatrixEngineOpaque {
     std::unique_ptr<Matrix::RHI::IRHIDevice> rhiDevice;
     std::unique_ptr<Matrix::Renderer2D> renderer2d;
     std::unique_ptr<Matrix::Renderer3D> renderer3d;
+    Matrix::Texture2D tilemapTilesetTex{};
+    std::string cachedTilemapTexPath;
+    bool cachedTilemapTexFailed = false;
     std::vector<std::uint8_t> readbackRgba;
     MatrixPlayModeC playMode = MATRIX_PLAY_EDIT;
     std::vector<std::uint8_t> savedEditSceneBinary;
@@ -50,6 +55,10 @@ struct MatrixEngineOpaque {
         soundEngine.shutdown();
         scene.clearTextureCache();
         scene.clearCache3D();
+        if (renderer2d) {
+            renderer2d->destroyTexture(tilemapTilesetTex);
+        }
+        tilemapTilesetTex = {};
         if (renderer3d) {
             renderer3d->shutdown();
             renderer3d.reset();
@@ -136,7 +145,11 @@ struct MatrixEngineOpaque {
     bool ensureDevice(std::uint32_t width, std::uint32_t height) {
         if (!rhiDevice) {
             Matrix::RHI::DeviceDesc desc;
-            desc.backend = Matrix::RHI::BackendKind::Auto;
+#if defined(_WIN32)
+            desc.backend = Matrix::RHI::BackendKind::Direct3D12;
+#else
+            desc.backend = Matrix::RHI::BackendKind::Null;
+#endif
             desc.nativeWindowHandle = nullptr;
             desc.width = width;
             desc.height = height;
@@ -154,6 +167,35 @@ struct MatrixEngineOpaque {
             (void)rhiDevice->resizeSwapchain(width, height);
         }
         return rhiDevice != nullptr;
+    }
+
+    void resetTilemapTextureCache() {
+        if (renderer2d && tilemapTilesetTex.isValid()) {
+            renderer2d->destroyTexture(tilemapTilesetTex);
+        }
+        tilemapTilesetTex = {};
+        cachedTilemapTexPath.clear();
+        cachedTilemapTexFailed = false;
+    }
+
+    Matrix::Texture2D resolveTilemapTexture() {
+        const std::string& path = tilemap.tilesetPath();
+        if (!renderer2d || path.empty()) {
+            return {};
+        }
+        if (path != cachedTilemapTexPath) {
+            resetTilemapTextureCache();
+            cachedTilemapTexPath = path;
+        }
+        if (!tilemapTilesetTex.isValid() && !cachedTilemapTexFailed) {
+            auto loadRes = renderer2d->loadTextureFromFile(cachedTilemapTexPath);
+            if (loadRes && loadRes.value().isValid()) {
+                tilemapTilesetTex = loadRes.value();
+            } else {
+                cachedTilemapTexFailed = true;
+            }
+        }
+        return tilemapTilesetTex;
     }
 
     bool ensureRenderer(std::uint32_t width, std::uint32_t height) {
@@ -633,7 +675,16 @@ MatrixStatus matrix_scene_get_entities(MatrixEngineHandle engine,
                 dst.color[3] = sp->color.a;
                 dst.layer = sp->layer;
                 dst.visible = sp->visible;
+                dst.sprite_uv[0] = sp->uv.x;
+                dst.sprite_uv[1] = sp->uv.y;
+                dst.sprite_uv[2] = sp->uv.width;
+                dst.sprite_uv[3] = sp->uv.height;
                 std::snprintf(dst.texture_path, sizeof(dst.texture_path), "%s", sp->texturePath.c_str());
+            } else {
+                dst.sprite_uv[0] = 0.0f;
+                dst.sprite_uv[1] = 0.0f;
+                dst.sprite_uv[2] = 1.0f;
+                dst.sprite_uv[3] = 1.0f;
             }
             if (const auto* rb = engine->scene.world().tryGet<Matrix::Physics2D::RigidBody2DComponent>(e)) {
                 dst.has_rigidbody = true;
@@ -849,6 +900,33 @@ MatrixStatus matrix_scene_set_sprite_texture(MatrixEngineHandle engine,
         sp.texturePath = (texture_path.ptr && texture_path.len > 0)
                              ? std::string(texture_path.ptr, texture_path.len)
                              : std::string{};
+        engine->scene.world().add<Matrix::ECS::SpriteComponent>(e, std::move(sp));
+        return MATRIX_STATUS_OK;
+    });
+}
+
+MatrixStatus matrix_scene_set_sprite_uv(MatrixEngineHandle engine,
+                                        uint32_t entity_index,
+                                        uint32_t entity_generation,
+                                        float u,
+                                        float v,
+                                        float w,
+                                        float h) {
+    return guardedCall([&]() -> MatrixStatus {
+        if (engine == nullptr) {
+            setLastError("engine must not be null");
+            return MATRIX_STATUS_INVALID_ARGUMENT;
+        }
+        auto e = engine->findEntity(entity_index, entity_generation);
+        if (e.isNull()) {
+            setLastError("Entity handle is stale or not found");
+            return MATRIX_STATUS_INVALID_ARGUMENT;
+        }
+        Matrix::ECS::SpriteComponent sp;
+        if (const auto* existing = engine->scene.world().tryGet<Matrix::ECS::SpriteComponent>(e)) {
+            sp = *existing;
+        }
+        sp.uv = {u, v, std::max(1e-4f, w), std::max(1e-4f, h)};
         engine->scene.world().add<Matrix::ECS::SpriteComponent>(e, std::move(sp));
         return MATRIX_STATUS_OK;
     });
@@ -1123,8 +1201,71 @@ MatrixStatus matrix_editor_clear_tilemap(MatrixEngineHandle engine) {
         if (engine == nullptr) {
             return MATRIX_STATUS_INVALID_ARGUMENT;
         }
+        engine->resetTilemapTextureCache();
         engine->tilemap = Matrix::Tilemap::TileMap{32.0f, 32.0f, Matrix::Tilemap::MapProjection::Orthogonal};
         engine->registerDefaultTiles();
+        return MATRIX_STATUS_OK;
+    });
+}
+
+MatrixStatus matrix_editor_set_tilemap_tileset(MatrixEngineHandle engine,
+                                               MatrixStringView texture_path,
+                                               uint32_t cols,
+                                               uint32_t rows) {
+    return guardedCall([&]() -> MatrixStatus {
+        if (engine == nullptr) {
+            return MATRIX_STATUS_INVALID_ARGUMENT;
+        }
+        engine->resetTilemapTextureCache();
+        engine->tilemap.setTileset(toStdString(texture_path, ""), std::max(1u, cols), std::max(1u, rows));
+        return MATRIX_STATUS_OK;
+    });
+}
+
+MatrixStatus matrix_editor_load_tilemap_file(MatrixEngineHandle engine, MatrixStringView path) {
+    return guardedCall([&]() -> MatrixStatus {
+        if (engine == nullptr) {
+            return MATRIX_STATUS_INVALID_ARGUMENT;
+        }
+        const std::string tilePath = toStdString(path, "scene.matrixtiles");
+        auto fileRes = Matrix::AssetVFS::readFile(tilePath, 16u * 1024u * 1024u);
+        if (!fileRes) {
+            setLastError(fileRes.error().message);
+            return mapErrorCode(fileRes.error().code);
+        }
+        std::string text(reinterpret_cast<const char*>(fileRes.value().data()), fileRes.value().size());
+        auto parseRes = engine->tilemap.deserializeFromText(text);
+        if (!parseRes) {
+            setLastError(parseRes.error().message);
+            return mapErrorCode(parseRes.error().code);
+        }
+        engine->resetTilemapTextureCache();
+        return MATRIX_STATUS_OK;
+    });
+}
+
+MatrixStatus matrix_editor_save_tilemap_file(MatrixEngineHandle engine, MatrixStringView path) {
+    return guardedCall([&]() -> MatrixStatus {
+        if (engine == nullptr) {
+            return MATRIX_STATUS_INVALID_ARGUMENT;
+        }
+        const std::string outPath = toStdString(path, "scene.matrixtiles");
+        const std::filesystem::path target(outPath);
+        if (target.has_parent_path()) {
+            std::error_code ec;
+            std::filesystem::create_directories(target.parent_path(), ec);
+        }
+        std::ofstream os(target, std::ios::binary | std::ios::trunc);
+        if (!os) {
+            setLastError("Failed to open tilemap file for writing: " + outPath);
+            return MATRIX_STATUS_IO_FAILURE;
+        }
+        const std::string data = engine->tilemap.serializeToText();
+        os.write(data.data(), static_cast<std::streamsize>(data.size()));
+        if (!os.good()) {
+            setLastError("Failed writing tilemap file: " + outPath);
+            return MATRIX_STATUS_IO_FAILURE;
+        }
         return MATRIX_STATUS_OK;
     });
 }
@@ -1186,7 +1327,10 @@ MatrixStatus matrix_editor_render_viewport(MatrixEngineHandle engine,
         engine->renderer2d->drawLine({0.0f, minY}, {0.0f, maxY}, 1.5f / cam.zoom,
                                      Matrix::Color::fromRgba8(70, 180, 90, 200), -19);
 
-        engine->tilemap.render(*engine->renderer2d, cam, Matrix::Texture2D{}, 1, engine->playTime, -10);
+        const Matrix::Texture2D tilesetTex = engine->resolveTilemapTexture();
+        engine->tilemap.render(*engine->renderer2d, cam, tilesetTex,
+                               engine->tilemap.tilesetCols(), engine->playTime, -10,
+                               engine->tilemap.tilesetRows());
         engine->scene.render(*engine->renderer2d);
         if (show_physics_debug && engine->physics) {
             engine->physics->debugDraw(*engine->renderer2d);
@@ -1339,7 +1483,7 @@ MatrixStatus matrix_scene_set_mesh3d(MatrixEngineHandle engine,
         if (const auto* ex = engine->scene.world().tryGet<Matrix::ECS::MeshRenderer3DComponent>(e)) {
             mr = *ex;
         }
-        mr.primitive = static_cast<Matrix::ECS::MeshPrimitive3D>(std::min<uint8_t>(primitive, 5u));
+        mr.primitive = static_cast<Matrix::ECS::MeshPrimitive3D>(std::min<uint8_t>(primitive, 6u));
         mr.albedoColor = {r, g, b, a};
         mr.metallic = std::clamp(metallic, 0.0f, 1.0f);
         mr.roughness = std::clamp(roughness, 0.045f, 1.0f);

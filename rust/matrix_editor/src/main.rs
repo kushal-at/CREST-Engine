@@ -1,6 +1,11 @@
 #![forbid(unsafe_code)]
 
 use eframe::egui;
+use matrix_assetengine::{
+    CombatAtlasRequest, CrestAssetStudio, GeneratorSceneSpec, SceneActor, SceneBiome,
+    SceneDaytime, SceneProjection, SpriteArchetype, UiDefinition, UiSpec, UiState,
+    archetype_slug, list_ui_catalog, pack_workspace_with_svgs,
+};
 use matrix_assets::AssetDatabase;
 use matrix_build::find_player_executable;
 use matrix_ffi::{
@@ -41,6 +46,7 @@ enum ViewportMode {
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum BottomTab {
     AssetBrowser,
+    AssetStudio,
     Console,
     Profiler,
     TilemapEditor,
@@ -52,6 +58,80 @@ struct ConsoleEntry {
     level: LogLevel,
     category: String,
     message: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct ViewportCacheKey {
+    mode_tag: u8,
+    vp_w: u32,
+    vp_h: u32,
+    cam3d_bits: [u32; 6],
+    cam2d_bits: [u32; 3],
+    show_physics_debug: bool,
+    entities_digest: u64,
+}
+
+fn digest_entities(entities: &[EntitySnapshot]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    let mix = |h: &mut u64, v: u64| {
+        *h ^= v;
+        *h = h.wrapping_mul(0x100000001b3);
+    };
+    mix(&mut h, entities.len() as u64);
+    for e in entities {
+        mix(&mut h, e.index as u64);
+        mix(&mut h, e.generation as u64);
+        mix(&mut h, e.world_pos_x.to_bits() as u64);
+        mix(&mut h, e.world_pos_y.to_bits() as u64);
+        mix(&mut h, e.rotation_radians.to_bits() as u64);
+        mix(&mut h, e.scale_x.to_bits() as u64);
+        mix(&mut h, e.scale_y.to_bits() as u64);
+        mix(&mut h, e.size_x.to_bits() as u64);
+        mix(&mut h, e.size_y.to_bits() as u64);
+        mix(&mut h, e.layer as u64);
+        mix(&mut h, e.has_sprite as u64);
+        mix(&mut h, e.visible as u64);
+        for c in e.color {
+            mix(&mut h, c.to_bits() as u64);
+        }
+        for u in e.sprite_uv {
+            mix(&mut h, u.to_bits() as u64);
+        }
+        for b in e.texture_path.as_bytes() {
+            mix(&mut h, u64::from(*b));
+        }
+        if let Some(tr3) = &e.transform3d {
+            for f in tr3.position {
+                mix(&mut h, f.to_bits() as u64);
+            }
+            for f in tr3.rotation_quat {
+                mix(&mut h, f.to_bits() as u64);
+            }
+            for f in tr3.scale {
+                mix(&mut h, f.to_bits() as u64);
+            }
+        }
+        if let Some(m3) = &e.mesh3d {
+            mix(&mut h, m3.primitive as u64);
+            mix(&mut h, m3.visible as u64);
+            mix(&mut h, m3.cast_shadows as u64);
+            mix(&mut h, m3.metallic.to_bits() as u64);
+            mix(&mut h, m3.roughness.to_bits() as u64);
+            for f in m3.albedo {
+                mix(&mut h, f.to_bits() as u64);
+            }
+        }
+        if let Some(l3) = &e.light3d {
+            mix(&mut h, l3.light_type as u64);
+            mix(&mut h, l3.intensity.to_bits() as u64);
+            mix(&mut h, l3.range.to_bits() as u64);
+            mix(&mut h, l3.cast_shadows as u64);
+            for f in l3.color {
+                mix(&mut h, f.to_bits() as u64);
+            }
+        }
+    }
+    h
 }
 
 struct MatrixEditorApp {
@@ -74,6 +154,8 @@ struct MatrixEditorApp {
     cam3d_fov: f32,
     viewport_texture: Option<egui::TextureHandle>,
     gpu_viewport_active: bool,
+    entities_digest: u64,
+    last_vp_cache_key: Option<ViewportCacheKey>,
 
     bottom_tab: BottomTab,
     hierarchy_filter: String,
@@ -104,6 +186,34 @@ struct MatrixEditorApp {
     sound_delay: f32,
     sound_export_path: String,
     sound_preview: Option<SoundPreview>,
+
+    // AssetEngine integration state
+    asset_studio: Option<CrestAssetStudio>,
+    ae_sprite_arch: SpriteArchetype,
+    ae_sprite_size: u32,
+    ae_sprite_name: String,
+    ae_scene_name: String,
+    ae_scene_proj: SceneProjection,
+    ae_scene_biome: SceneBiome,
+    ae_scene_daytime: SceneDaytime,
+    ae_scene_seed: u32,
+    ae_scene_cols: u32,
+    ae_scene_rows: u32,
+    ae_scene_tile_size: u32,
+    ae_scene_colliders: bool,
+    ae_scene_spawn_hero: bool,
+    ae_combat_kind_idx: usize,
+    ae_combat_arch: SpriteArchetype,
+    ae_ui_catalog: Vec<UiDefinition>,
+    ae_ui_selected_idx: usize,
+    ae_ui_no_text: bool,
+    ae_svg_input_path: String,
+    ae_svg_out_rel: String,
+    ae_last_output: String,
+    tilemap_tileset_path: String,
+    tilemap_cols: u32,
+    tilemap_rows: u32,
+    tilemap_file_path: String,
 }
 
 impl MatrixEditorApp {
@@ -113,6 +223,7 @@ impl MatrixEditorApp {
     ) -> Self {
         let workspace_root = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let asset_db = scan_workspace_assets(&workspace_root);
+        let asset_studio = CrestAssetStudio::open(&workspace_root).ok();
 
         if engine.get_entities().map(|e| e.is_empty()).unwrap_or(true) {
             let _ = engine.load_sample_scene();
@@ -122,6 +233,7 @@ impl MatrixEditorApp {
             .iter()
             .any(|e| e.transform3d.is_some() || e.mesh3d.is_some() || e.light3d.is_some());
         let selected_entity = entities.first().map(|e| e.entity_ref());
+        let entities_digest = digest_entities(&entities);
 
         let sound_presets = sound_preset_names();
         let sound_preview = sound_preview_preset(0, 1337, 0.0, 1.0, 0.2, 0.0, 64).ok();
@@ -149,6 +261,8 @@ impl MatrixEditorApp {
             cam3d_fov: 60.0,
             viewport_texture: None,
             gpu_viewport_active: false,
+            entities_digest,
+            last_vp_cache_key: None,
             bottom_tab: BottomTab::Console,
             hierarchy_filter: String::new(),
             scene_path: "editor_scene.matrixscene".to_string(),
@@ -172,12 +286,39 @@ impl MatrixEditorApp {
             sound_delay: 0.0,
             sound_export_path: "sfx_output.wav".to_string(),
             sound_preview,
+            asset_studio,
+            ae_sprite_arch: SpriteArchetype::Knight,
+            ae_sprite_size: 128,
+            ae_sprite_name: String::new(),
+            ae_scene_name: "Emerald Clearing".to_string(),
+            ae_scene_proj: SceneProjection::TopDown,
+            ae_scene_biome: SceneBiome::Forest,
+            ae_scene_daytime: SceneDaytime::Day,
+            ae_scene_seed: 42,
+            ae_scene_cols: 24,
+            ae_scene_rows: 16,
+            ae_scene_tile_size: 32,
+            ae_scene_colliders: true,
+            ae_scene_spawn_hero: true,
+            ae_combat_kind_idx: 0,
+            ae_combat_arch: SpriteArchetype::Knight,
+            ae_ui_catalog: list_ui_catalog(),
+            ae_ui_selected_idx: 0,
+            ae_ui_no_text: false,
+            ae_svg_input_path: "rust/assetengine_core/examples/inventory-icon.svg".to_string(),
+            ae_svg_out_rel: "assets/generated/imported_icon.png".to_string(),
+            ae_last_output: String::new(),
+            tilemap_tileset_path: String::new(),
+            tilemap_cols: 16,
+            tilemap_rows: 10,
+            tilemap_file_path: "scenes/emerald_clearing.matrixtiles".to_string(),
         }
     }
 
     fn refresh_entities(&mut self) {
         if let Ok(list) = self.engine.get_entities() {
             self.entities = list;
+            self.entities_digest = digest_entities(&self.entities);
             if let Some(sel) = self.selected_entity {
                 if !self.entities.iter().any(|e| e.entity_ref() == sel) {
                     self.selected_entity = self.entities.first().map(|e| e.entity_ref());
@@ -192,6 +333,384 @@ impl MatrixEditorApp {
         } else {
             v
         }
+    }
+
+    fn archetype_combo(ui: &mut egui::Ui, salt: &str, value: &mut SpriteArchetype) {
+        egui::ComboBox::from_id_salt(salt)
+            .selected_text(archetype_slug(*value))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(value, SpriteArchetype::Knight, "knight");
+                ui.selectable_value(value, SpriteArchetype::ElfRanger, "elf_ranger");
+                ui.selectable_value(value, SpriteArchetype::FireMage, "fire_mage");
+                ui.selectable_value(value, SpriteArchetype::DwarfGuardian, "dwarf_guardian");
+                ui.selectable_value(value, SpriteArchetype::OrcRogue, "orc_rogue");
+            });
+    }
+
+    fn spawn_textured_sprite(
+        &mut self,
+        name: &str,
+        size: [f32; 2],
+        tex_path: &str,
+        uv: [f32; 4],
+        layer: i16,
+    ) {
+        if let Ok(ent) = self.engine.create_entity(name, None) {
+            let _ = self
+                .engine
+                .set_sprite(ent, size[0], size[1], [1.0, 1.0, 1.0, 1.0], layer, true);
+            let _ = self.engine.set_sprite_texture(ent, tex_path);
+            let _ = self.engine.set_sprite_uv(ent, uv);
+            self.viewport_mode = ViewportMode::Mode2D;
+            self.selected_entity = Some(ent);
+            self.last_vp_cache_key = None;
+            self.refresh_entities();
+        }
+    }
+
+    fn render_asset_studio_tab(&mut self, ui: &mut egui::Ui) {
+        let Some(mut studio) = self.asset_studio.take() else {
+            ui.label("AssetEngine workspace failed to initialize.");
+            return;
+        };
+
+        ui.horizontal(|ui| {
+            ui.strong(format!(
+                "AssetEngine Studio (Dual Mode | Store: {})",
+                studio.project_id()
+            ));
+            ui.separator();
+            ui.label(&self.ae_last_output);
+        });
+        ui.separator();
+
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.columns(2, |cols| {
+                // Left column: Fantasy Sprites, Combat Atlases, SVG->PNG
+                cols[0].group(|ui| {
+                    ui.strong("Fantasy Character Sprite Sheet (8x4)");
+                    ui.horizontal(|ui| {
+                        Self::archetype_combo(ui, "ae_sprite_arch", &mut self.ae_sprite_arch);
+                        egui::ComboBox::from_id_salt("ae_sprite_sz")
+                            .selected_text(format!("{}px", self.ae_sprite_size))
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.ae_sprite_size, 64, "64px");
+                                ui.selectable_value(&mut self.ae_sprite_size, 128, "128px");
+                                ui.selectable_value(&mut self.ae_sprite_size, 256, "256px");
+                            });
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.ae_sprite_name)
+                                .hint_text("optional slug")
+                                .desired_width(110.0),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        let name_opt = if self.ae_sprite_name.trim().is_empty() {
+                            None
+                        } else {
+                            Some(self.ae_sprite_name.trim())
+                        };
+                        if ui.button("Generate PNG").clicked() {
+                            match studio.generate_sprite_sheet(
+                                name_opt,
+                                self.ae_sprite_arch,
+                                self.ae_sprite_size,
+                                "assets/generated/sprites",
+                            ) {
+                                Ok(rep) => {
+                                    self.asset_db = scan_workspace_assets(&self.workspace_root);
+                                    self.ae_last_output = format!(
+                                        "Sprite {} ({}x{}) -> {}",
+                                        archetype_slug(rep.archetype),
+                                        rep.sheet_width,
+                                        rep.sheet_height,
+                                        rep.png_rel_path
+                                    );
+                                    self.status_banner = self.ae_last_output.clone();
+                                }
+                                Err(e) => self.status_banner = format!("Sprite error: {e}"),
+                            }
+                        }
+                        if ui.button("Generate & Spawn Sprite").clicked() {
+                            match studio.generate_sprite_sheet(
+                                name_opt,
+                                self.ae_sprite_arch,
+                                self.ae_sprite_size,
+                                "assets/generated/sprites",
+                            ) {
+                                Ok(rep) => {
+                                    self.asset_db = scan_workspace_assets(&self.workspace_root);
+                                    let f = rep.frame_size as f32;
+                                    self.spawn_textured_sprite(
+                                        archetype_slug(rep.archetype),
+                                        [f, f],
+                                        &rep.png_rel_path,
+                                        rep.first_frame_uv,
+                                        5,
+                                    );
+                                    self.ae_last_output =
+                                        format!("Spawned {}", rep.png_rel_path);
+                                    self.status_banner = self.ae_last_output.clone();
+                                }
+                                Err(e) => self.status_banner = format!("Sprite spawn error: {e}"),
+                            }
+                        }
+                    });
+                });
+
+                cols[0].group(|ui| {
+                    ui.strong("Combat & Shooter UI Generators");
+                    ui.horizontal(|ui| {
+                        let labels = ["Effects", "Weapons", "Motions"];
+                        egui::ComboBox::from_id_salt("ae_combat_kind")
+                            .selected_text(labels[self.ae_combat_kind_idx])
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.ae_combat_kind_idx, 0, "Effects");
+                                ui.selectable_value(&mut self.ae_combat_kind_idx, 1, "Weapons");
+                                ui.selectable_value(&mut self.ae_combat_kind_idx, 2, "Motions");
+                            });
+                        if self.ae_combat_kind_idx == 2 {
+                            Self::archetype_combo(ui, "ae_combat_arch", &mut self.ae_combat_arch);
+                        }
+                        if ui.button("Generate Combat Atlas").clicked() {
+                            let req = match self.ae_combat_kind_idx {
+                                0 => CombatAtlasRequest::Effects,
+                                1 => CombatAtlasRequest::Weapons,
+                                _ => CombatAtlasRequest::Motions(self.ae_combat_arch),
+                            };
+                            match studio.generate_combat_atlas(
+                                None,
+                                req,
+                                "assets/generated/combat",
+                            ) {
+                                Ok(rep) => {
+                                    self.asset_db = scan_workspace_assets(&self.workspace_root);
+                                    self.ae_last_output = format!(
+                                        "Atlas ({}x{}, {} frames) -> {}",
+                                        rep.dimensions[0],
+                                        rep.dimensions[1],
+                                        rep.frame_count,
+                                        rep.png_rel_path
+                                    );
+                                    self.status_banner = self.ae_last_output.clone();
+                                }
+                                Err(e) => self.status_banner = format!("Combat atlas error: {e}"),
+                            }
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        let cur_id = self
+                            .ae_ui_catalog
+                            .get(self.ae_ui_selected_idx)
+                            .map(|d| d.id.as_str())
+                            .unwrap_or("health");
+                        egui::ComboBox::from_id_salt("ae_ui_comp")
+                            .selected_text(cur_id)
+                            .show_ui(ui, |ui| {
+                                for (i, d) in self.ae_ui_catalog.iter().enumerate() {
+                                    ui.selectable_value(
+                                        &mut self.ae_ui_selected_idx,
+                                        i,
+                                        format!("{} ({}x{})", d.id, d.dimensions[0], d.dimensions[1]),
+                                    );
+                                }
+                            });
+                        ui.checkbox(&mut self.ae_ui_no_text, "Skin Only");
+                        if ui.button("Generate UI").clicked() {
+                            let spec = UiSpec {
+                                component: cur_id.to_string(),
+                                state: UiState::Normal,
+                                preview: false,
+                                no_text: self.ae_ui_no_text,
+                            };
+                            match studio.generate_ui_component(None, spec, "assets/generated/ui") {
+                                Ok(rep) => {
+                                    self.asset_db = scan_workspace_assets(&self.workspace_root);
+                                    self.ae_last_output = format!(
+                                        "UI {} -> {}",
+                                        rep.definition.id, rep.png_rel_path
+                                    );
+                                    self.status_banner = self.ae_last_output.clone();
+                                }
+                                Err(e) => self.status_banner = format!("UI error: {e}"),
+                            }
+                        }
+                    });
+                });
+
+                // Right column: 2D Scene + TileMap converter & SVG Importer
+                cols[1].group(|ui| {
+                    ui.strong("2D Scene & Autotile TileMap -> .matrixscene / .matrixtiles");
+                    ui.horizontal(|ui| {
+                        ui.label("Name");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.ae_scene_name)
+                                .desired_width(140.0),
+                        );
+                        egui::ComboBox::from_id_salt("ae_scene_proj")
+                            .selected_text(match self.ae_scene_proj {
+                                SceneProjection::TopDown => "top_down",
+                                SceneProjection::SideView => "side_view",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut self.ae_scene_proj,
+                                    SceneProjection::TopDown,
+                                    "top_down",
+                                );
+                                ui.selectable_value(
+                                    &mut self.ae_scene_proj,
+                                    SceneProjection::SideView,
+                                    "side_view",
+                                );
+                            });
+                        egui::ComboBox::from_id_salt("ae_scene_biome")
+                            .selected_text(format!("{:?}", self.ae_scene_biome))
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.ae_scene_biome, SceneBiome::Forest, "Forest");
+                                ui.selectable_value(&mut self.ae_scene_biome, SceneBiome::Desert, "Desert");
+                                ui.selectable_value(&mut self.ae_scene_biome, SceneBiome::Snow, "Snow");
+                                ui.selectable_value(&mut self.ae_scene_biome, SceneBiome::Volcanic, "Volcanic");
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.add(egui::DragValue::new(&mut self.ae_scene_seed).prefix("Seed:"));
+                        ui.add(egui::DragValue::new(&mut self.ae_scene_cols).range(16..=48).prefix("Cols:"));
+                        ui.add(egui::DragValue::new(&mut self.ae_scene_rows).range(12..=32).prefix("Rows:"));
+                        egui::ComboBox::from_id_salt("ae_scene_day")
+                            .selected_text(format!("{:?}", self.ae_scene_daytime))
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.ae_scene_daytime, SceneDaytime::Dawn, "Dawn");
+                                ui.selectable_value(&mut self.ae_scene_daytime, SceneDaytime::Day, "Day");
+                                ui.selectable_value(&mut self.ae_scene_daytime, SceneDaytime::Dusk, "Dusk");
+                                ui.selectable_value(&mut self.ae_scene_daytime, SceneDaytime::Night, "Night");
+                            });
+                        ui.checkbox(&mut self.ae_scene_colliders, "Colliders");
+                        ui.checkbox(&mut self.ae_scene_spawn_hero, "Hero");
+                    });
+                    if ui.button("Generate & Load Scene + TileMap").clicked() {
+                        let actors = if self.ae_scene_spawn_hero {
+                            vec![SceneActor {
+                                archetype: self.ae_sprite_arch,
+                                cell: [self.ae_scene_cols / 3, self.ae_scene_rows / 2],
+                                facing: 1,
+                            }]
+                        } else {
+                            Vec::new()
+                        };
+                        let spec = GeneratorSceneSpec {
+                            projection: self.ae_scene_proj,
+                            biome: self.ae_scene_biome,
+                            seed: self.ae_scene_seed,
+                            columns: self.ae_scene_cols,
+                            rows: self.ae_scene_rows,
+                            tile_size: self.ae_scene_tile_size,
+                            density: 64,
+                            daytime: self.ae_scene_daytime,
+                            props: Vec::new(),
+                            actors,
+                            overrides: Vec::new(),
+                        };
+                        match studio.generate_scene_to_crest(
+                            &self.ae_scene_name,
+                            spec,
+                            self.ae_scene_colliders,
+                        ) {
+                            Ok(rep) => {
+                                self.asset_db = scan_workspace_assets(&self.workspace_root);
+                                let _ = self.engine.load_scene(&rep.scene_rel_path);
+                                let _ = self.engine.load_tilemap_file(&rep.tiles_rel_path);
+                                self.scene_path = rep.scene_rel_path.clone();
+                                self.tilemap_file_path = rep.tiles_rel_path.clone();
+                                self.tilemap_tileset_path = rep.tileset_rel_path.clone();
+                                self.tilemap_cols = 16;
+                                self.tilemap_rows = 10;
+                                self.viewport_mode = ViewportMode::Mode2D;
+                                self.last_vp_cache_key = None;
+                                self.refresh_entities();
+                                self.selected_entity = self.entities.first().map(|e| e.entity_ref());
+                                self.ae_last_output = format!(
+                                    "Loaded {} + {} ({} tiles, {} entities)",
+                                    rep.scene_rel_path,
+                                    rep.tiles_rel_path,
+                                    rep.tile_count,
+                                    rep.entity_count
+                                );
+                                self.status_banner = self.ae_last_output.clone();
+                            }
+                            Err(e) => self.status_banner = format!("Scene gen error: {e}"),
+                        }
+                    }
+                });
+
+                cols[1].group(|ui| {
+                    ui.strong("Static SVG -> PNG Pipeline");
+                    ui.horizontal(|ui| {
+                        ui.label("SVG");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.ae_svg_input_path)
+                                .desired_width(210.0),
+                        );
+                        ui.label("->");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.ae_svg_out_rel)
+                                .desired_width(180.0),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button("Validate & Rasterize SVG").clicked() {
+                            let in_path = Path::new(&self.ae_svg_input_path);
+                            let resolved = if in_path.is_absolute() {
+                                in_path.to_path_buf()
+                            } else {
+                                self.workspace_root.join(in_path)
+                            };
+                            match studio.import_svg_file(&resolved, Some(&self.ae_svg_out_rel), true)
+                            {
+                                Ok(rep) => {
+                                    self.asset_db = scan_workspace_assets(&self.workspace_root);
+                                    self.ae_last_output = format!(
+                                        "SVG -> {} ({}x{})",
+                                        rep.png_rel_path, rep.width, rep.height
+                                    );
+                                    self.status_banner = self.ae_last_output.clone();
+                                }
+                                Err(e) => self.status_banner = format!("SVG import error: {e}"),
+                            }
+                        }
+                        if ui.button("Import & Spawn Sprite").clicked() {
+                            let in_path = Path::new(&self.ae_svg_input_path);
+                            let resolved = if in_path.is_absolute() {
+                                in_path.to_path_buf()
+                            } else {
+                                self.workspace_root.join(in_path)
+                            };
+                            match studio.import_svg_file(&resolved, Some(&self.ae_svg_out_rel), true)
+                            {
+                                Ok(rep) => {
+                                    self.asset_db = scan_workspace_assets(&self.workspace_root);
+                                    let w = rep.width.max(32) as f32;
+                                    let h = rep.height.max(32) as f32;
+                                    self.spawn_textured_sprite(
+                                        "ImportedSvgSprite",
+                                        [w, h],
+                                        &rep.png_rel_path,
+                                        [0.0, 0.0, 1.0, 1.0],
+                                        2,
+                                    );
+                                    self.ae_last_output =
+                                        format!("Imported & spawned {}", rep.png_rel_path);
+                                    self.status_banner = self.ae_last_output.clone();
+                                }
+                                Err(e) => self.status_banner = format!("SVG spawn error: {e}"),
+                            }
+                        }
+                    });
+                });
+            });
+        });
+
+        self.asset_studio = Some(studio);
     }
 }
 
@@ -261,13 +780,11 @@ impl eframe::App for MatrixEditorApp {
                 {
                     self.viewport_mode = ViewportMode::Mode3D;
                 }
-                if ui.button("Sample 3D").clicked() {
-                    if self.engine.load_sample_scene_3d().is_ok() {
-                        self.viewport_mode = ViewportMode::Mode3D;
-                        self.refresh_entities();
-                        self.selected_entity = self.entities.first().map(|e| e.entity_ref());
-                        self.status_banner = "Loaded Sample 3D PBR Scene".to_string();
-                    }
+                if ui.button("Sample 3D").clicked() && self.engine.load_sample_scene_3d().is_ok() {
+                    self.viewport_mode = ViewportMode::Mode3D;
+                    self.refresh_entities();
+                    self.selected_entity = self.entities.first().map(|e| e.entity_ref());
+                    self.status_banner = "Loaded Sample 3D PBR Scene".to_string();
                 }
                 ui.separator();
 
@@ -348,7 +865,18 @@ impl eframe::App for MatrixEditorApp {
                 }
                 if ui.button("Load Scene").clicked() {
                     match self.engine.load_scene(&self.scene_path) {
-                        Ok(()) => self.status_banner = format!("Loaded {}", self.scene_path),
+                        Ok(()) => {
+                            let mut tiles = PathBuf::from(&self.scene_path);
+                            tiles.set_extension("matrixtiles");
+                            let tiles_str = tiles.to_string_lossy().replace('\\', "/");
+                            if self.workspace_root.join(&tiles).is_file() || tiles.is_file() {
+                                let _ = self.engine.load_tilemap_file(&tiles_str);
+                                self.tilemap_file_path = tiles_str;
+                            }
+                            self.refresh_entities();
+                            self.selected_entity = self.entities.first().map(|e| e.entity_ref());
+                            self.status_banner = format!("Loaded {}", self.scene_path);
+                        }
                         Err(e) => self.status_banner = format!("Load error: {e}"),
                     }
                 }
@@ -393,6 +921,11 @@ impl eframe::App for MatrixEditorApp {
                         &mut self.bottom_tab,
                         BottomTab::AssetBrowser,
                         "Asset Browser",
+                    );
+                    ui.selectable_value(
+                        &mut self.bottom_tab,
+                        BottomTab::AssetStudio,
+                        "Asset Studio",
                     );
                     ui.selectable_value(&mut self.bottom_tab, BottomTab::Profiler, "Profiler");
                     ui.selectable_value(
@@ -453,17 +986,91 @@ impl eframe::App for MatrixEditorApp {
                                     Err(e) => self.status_banner = format!("Pack error: {e}"),
                                 }
                             }
-                        });
-                        egui::ScrollArea::vertical().show(ui, |ui| {
-                            for rec in self.asset_db.all_records() {
-                                ui.monospace(format!(
-                                    "{}  ({} B)  id={}",
-                                    rec.relative_path,
-                                    rec.byte_size,
-                                    &rec.id.to_hex()[..12]
-                                ));
+                            if ui.button("Pack + Rasterize SVGs").clicked() {
+                                let out = self.workspace_root.join("build/demo.matrixpack");
+                                match pack_workspace_with_svgs(&self.workspace_root, &out, true) {
+                                    Ok(rep) => {
+                                        self.asset_db = scan_workspace_assets(&self.workspace_root);
+                                        self.status_banner = format!(
+                                            "Packed {} entries ({} SVGs rasterized, {} B)",
+                                            rep.total_entries, rep.rasterized_svgs, rep.pack_bytes
+                                        );
+                                    }
+                                    Err(e) => self.status_banner = format!("Pack SVG error: {e}"),
+                                }
                             }
                         });
+                        let mut spawn_tex: Option<String> = None;
+                        let mut rasterize_svg: Option<String> = None;
+                        egui::ScrollArea::vertical().show(ui, |ui| {
+                            for rec in self.asset_db.all_records() {
+                                ui.horizontal(|ui| {
+                                    let lower = rec.relative_path.to_ascii_lowercase();
+                                    if lower.ends_with(".png")
+                                        || lower.ends_with(".tga")
+                                        || lower.ends_with(".bmp")
+                                    {
+                                        if ui.small_button("Spawn").clicked() {
+                                            spawn_tex = Some(rec.relative_path.clone());
+                                        }
+                                    } else if lower.ends_with(".svg")
+                                        && ui.small_button("To PNG").clicked()
+                                    {
+                                        rasterize_svg = Some(rec.relative_path.clone());
+                                    }
+                                    ui.monospace(format!(
+                                        "{}  ({} B)  id={}",
+                                        rec.relative_path,
+                                        rec.byte_size,
+                                        &rec.id.to_hex()[..12]
+                                    ));
+                                });
+                            }
+                        });
+                        if let Some(tex) = spawn_tex {
+                            let label = Path::new(&tex)
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("Sprite");
+                            if let Ok(ent) = self.engine.create_entity(label, None) {
+                                let _ = self.engine.set_sprite(
+                                    ent,
+                                    64.0,
+                                    64.0,
+                                    [1.0, 1.0, 1.0, 1.0],
+                                    2,
+                                    true,
+                                );
+                                let _ = self.engine.set_sprite_texture(ent, &tex);
+                                self.viewport_mode = ViewportMode::Mode2D;
+                                self.selected_entity = Some(ent);
+                                self.refresh_entities();
+                                self.status_banner = format!("Spawned sprite from {tex}");
+                            }
+                        }
+                        if let Some(svg_rel) = rasterize_svg {
+                            if let Some(studio) = &mut self.asset_studio {
+                                let src_abs = self.workspace_root.join(&svg_rel);
+                                let mut out_rel = PathBuf::from(&svg_rel);
+                                out_rel.set_extension("png");
+                                let out_rel_str = out_rel.to_string_lossy().replace('\\', "/");
+                                match studio.import_svg_file(&src_abs, Some(&out_rel_str), false) {
+                                    Ok(rep) => {
+                                        self.asset_db = scan_workspace_assets(&self.workspace_root);
+                                        self.status_banner = format!(
+                                            "Rasterized SVG ({}x{}) -> {}",
+                                            rep.width, rep.height, rep.png_rel_path
+                                        );
+                                    }
+                                    Err(e) => {
+                                        self.status_banner = format!("SVG rasterize error: {e}")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    BottomTab::AssetStudio => {
+                        self.render_asset_studio_tab(ui);
                     }
                     BottomTab::Profiler => {
                         let stats = self.engine.stats().unwrap_or_default();
@@ -514,6 +1121,55 @@ impl eframe::App for MatrixEditorApp {
                             if ui.button("Clear Tilemap").clicked() {
                                 self.tile_grid = [[0u8; 16]; 10];
                                 let _ = self.engine.clear_tilemap();
+                            }
+                            ui.separator();
+                            ui.label("Tileset:");
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.tilemap_tileset_path)
+                                    .desired_width(180.0),
+                            );
+                            ui.add(egui::DragValue::new(&mut self.tilemap_cols).range(1..=64).prefix("C:"));
+                            ui.add(egui::DragValue::new(&mut self.tilemap_rows).range(1..=64).prefix("R:"));
+                            if ui.button("Apply").clicked() {
+                                match self.engine.set_tilemap_tileset(
+                                    &self.tilemap_tileset_path,
+                                    self.tilemap_cols,
+                                    self.tilemap_rows,
+                                ) {
+                                    Ok(()) => {
+                                        self.last_vp_cache_key = None;
+                                        self.status_banner = format!(
+                                            "Applied tileset {} ({}x{})",
+                                            self.tilemap_tileset_path,
+                                            self.tilemap_cols,
+                                            self.tilemap_rows
+                                        );
+                                    }
+                                    Err(e) => self.status_banner = format!("Tileset error: {e}"),
+                                }
+                            }
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.tilemap_file_path)
+                                    .desired_width(180.0),
+                            );
+                            if ui.button("Save .matrixtiles").clicked() {
+                                match self.engine.save_tilemap_file(&self.tilemap_file_path) {
+                                    Ok(()) => {
+                                        self.status_banner =
+                                            format!("Saved {}", self.tilemap_file_path)
+                                    }
+                                    Err(e) => self.status_banner = format!("Save tiles error: {e}"),
+                                }
+                            }
+                            if ui.button("Load .matrixtiles").clicked() {
+                                match self.engine.load_tilemap_file(&self.tilemap_file_path) {
+                                    Ok(()) => {
+                                        self.last_vp_cache_key = None;
+                                        self.status_banner =
+                                            format!("Loaded {}", self.tilemap_file_path);
+                                    }
+                                    Err(e) => self.status_banner = format!("Load tiles error: {e}"),
+                                }
                             }
                         });
                         for r in 0..10 {
@@ -836,8 +1492,10 @@ impl eframe::App for MatrixEditorApp {
                     let mut layer = ent.layer;
                     let mut vis = ent.visible;
                     let mut tex_path = ent.texture_path.clone();
+                    let mut uv = ent.sprite_uv;
                     let mut changed_sp = false;
                     let mut changed_tex = false;
+                    let mut changed_uv = false;
 
                     ui.collapsing("SpriteComponent", |ui| {
                         ui.horizontal(|ui| {
@@ -859,6 +1517,17 @@ impl eframe::App for MatrixEditorApp {
                             ui.label("Texture");
                             changed_tex |= ui.text_edit_singleline(&mut tex_path).changed();
                         });
+                        ui.horizontal(|ui| {
+                            ui.label("UV");
+                            changed_uv |= ui.add(egui::DragValue::new(&mut uv[0]).speed(0.01).range(0.0..=1.0)).changed();
+                            changed_uv |= ui.add(egui::DragValue::new(&mut uv[1]).speed(0.01).range(0.0..=1.0)).changed();
+                            changed_uv |= ui.add(egui::DragValue::new(&mut uv[2]).speed(0.01).range(0.001..=1.0)).changed();
+                            changed_uv |= ui.add(egui::DragValue::new(&mut uv[3]).speed(0.01).range(0.001..=1.0)).changed();
+                            if ui.small_button("1:1").clicked() {
+                                uv = [0.0, 0.0, 1.0, 1.0];
+                                changed_uv = true;
+                            }
+                        });
                     });
 
                     if changed_sp {
@@ -866,6 +1535,9 @@ impl eframe::App for MatrixEditorApp {
                     }
                     if changed_tex {
                         let _ = self.engine.set_sprite_texture(ent.entity_ref(), &tex_path);
+                    }
+                    if changed_uv {
+                        let _ = self.engine.set_sprite_uv(ent.entity_ref(), uv);
                     }
                 } else if ui.button("+ Add SpriteComponent").clicked() {
                     let _ = self.engine.set_sprite(ent.entity_ref(), 48.0, 48.0, [1.0, 1.0, 1.0, 1.0], 0, true);
@@ -1023,6 +1695,7 @@ impl eframe::App for MatrixEditorApp {
                                     changed_m3 |= ui.selectable_value(&mut mesh3.primitive, MeshPrimitive3D::Capsule, "Capsule").changed();
                                     changed_m3 |= ui.selectable_value(&mut mesh3.primitive, MeshPrimitive3D::Cylinder, "Cylinder").changed();
                                     changed_m3 |= ui.selectable_value(&mut mesh3.primitive, MeshPrimitive3D::ObjAsset, "ObjAsset").changed();
+                                    changed_m3 |= ui.selectable_value(&mut mesh3.primitive, MeshPrimitive3D::SkinnedGlb, "SkinnedGlb").changed();
                                 });
                         });
                         ui.horizontal(|ui| {
@@ -1146,6 +1819,25 @@ impl eframe::App for MatrixEditorApp {
                 } else if ui.button("+ Add RigidBody3D").clicked() {
                     let _ = self.engine.set_rigidbody3d(ent.entity_ref(), &RigidBody3DInfo::default());
                 }
+
+                if ui.button("Attach Active SFX Preset as AudioSource3D").clicked() {
+                    if let Some(name) = self.sound_presets.get(self.sound_preset_idx as usize) {
+                        let uri = format!("sfx:{name}");
+                        let _ = self.engine.set_audio_source3d(
+                            ent.entity_ref(),
+                            &uri,
+                            self.sound_volume,
+                            self.sound_pitch,
+                            45.0,
+                            self.sound_seed,
+                            self.sound_variation,
+                            false,
+                            true,
+                            true,
+                        );
+                        self.status_banner = format!("Attached AudioSource3D ({uri})");
+                    }
+                }
             });
 
         // Central interactive 2D / 3D Scene Viewport (GPU-rendered by C++ D3D12 Renderer2D / Renderer3D when available)
@@ -1251,29 +1943,57 @@ impl eframe::App for MatrixEditorApp {
                     }
                 }
 
-                if let Ok(frame) = self.engine.render_viewport_3d(
+                let vp_key = ViewportCacheKey {
+                    mode_tag: 3,
                     vp_w,
                     vp_h,
-                    self.cam3d_pos,
-                    self.cam3d_yaw,
-                    self.cam3d_pitch,
-                    self.cam3d_fov,
-                    self.show_physics_debug,
-                ) {
-                    let color_img = egui::ColorImage::from_rgba_unmultiplied(
-                        [frame.width as usize, frame.height as usize],
-                        &frame.rgba,
-                    );
-                    match &mut self.viewport_texture {
-                        Some(tex) => tex.set(color_img, egui::TextureOptions::LINEAR),
-                        None => {
-                            self.viewport_texture = Some(ctx.load_texture(
-                                "matrix_cpp_viewport",
-                                color_img,
-                                egui::TextureOptions::LINEAR,
-                            ));
+                    cam3d_bits: [
+                        self.cam3d_pos[0].to_bits(),
+                        self.cam3d_pos[1].to_bits(),
+                        self.cam3d_pos[2].to_bits(),
+                        self.cam3d_yaw.to_bits(),
+                        self.cam3d_pitch.to_bits(),
+                        self.cam3d_fov.to_bits(),
+                    ],
+                    cam2d_bits: [0, 0, 0],
+                    show_physics_debug: self.show_physics_debug,
+                    entities_digest: self.entities_digest,
+                };
+                let need_render = self.play_mode == PlayMode::Playing
+                    || self.viewport_texture.is_none()
+                    || self.last_vp_cache_key.as_ref() != Some(&vp_key);
+
+                if need_render {
+                    if let Ok(frame) = self.engine.render_viewport_3d(
+                        vp_w,
+                        vp_h,
+                        self.cam3d_pos,
+                        self.cam3d_yaw,
+                        self.cam3d_pitch,
+                        self.cam3d_fov,
+                        self.show_physics_debug,
+                    ) {
+                        let color_img = egui::ColorImage::from_rgba_unmultiplied(
+                            [frame.width as usize, frame.height as usize],
+                            &frame.rgba,
+                        );
+                        match &mut self.viewport_texture {
+                            Some(tex) => tex.set(color_img, egui::TextureOptions::LINEAR),
+                            None => {
+                                self.viewport_texture = Some(ctx.load_texture(
+                                    "matrix_cpp_viewport",
+                                    color_img,
+                                    egui::TextureOptions::LINEAR,
+                                ));
+                            }
                         }
+                        self.last_vp_cache_key = Some(vp_key);
+                        self.gpu_viewport_active = true;
+                    } else {
+                        self.gpu_viewport_active = false;
                     }
+                }
+                if self.gpu_viewport_active {
                     if let Some(tex) = &self.viewport_texture {
                         painter.image(
                             tex.id(),
@@ -1282,9 +2002,6 @@ impl eframe::App for MatrixEditorApp {
                             egui::Color32::WHITE,
                         );
                     }
-                    self.gpu_viewport_active = true;
-                } else {
-                    self.gpu_viewport_active = false;
                 }
 
                 painter.text(
@@ -1319,28 +2036,54 @@ impl eframe::App for MatrixEditorApp {
             let world_cam_x = -self.cam_offset.x / self.cam_zoom;
             let world_cam_y = -self.cam_offset.y / self.cam_zoom;
 
-            if let Ok(frame) = self.engine.render_viewport(
+            let vp_key = ViewportCacheKey {
+                mode_tag: 2,
                 vp_w,
                 vp_h,
-                world_cam_x,
-                world_cam_y,
-                self.cam_zoom,
-                self.show_physics_debug,
-            ) {
-                let color_img = egui::ColorImage::from_rgba_unmultiplied(
-                    [frame.width as usize, frame.height as usize],
-                    &frame.rgba,
-                );
-                match &mut self.viewport_texture {
-                    Some(tex) => tex.set(color_img, egui::TextureOptions::NEAREST),
-                    None => {
-                        self.viewport_texture = Some(ctx.load_texture(
-                            "matrix_cpp_viewport",
-                            color_img,
-                            egui::TextureOptions::NEAREST,
-                        ));
+                cam3d_bits: [0; 6],
+                cam2d_bits: [
+                    world_cam_x.to_bits(),
+                    world_cam_y.to_bits(),
+                    self.cam_zoom.to_bits(),
+                ],
+                show_physics_debug: self.show_physics_debug,
+                entities_digest: self.entities_digest,
+            };
+            let need_render = self.play_mode == PlayMode::Playing
+                || self.viewport_texture.is_none()
+                || self.last_vp_cache_key.as_ref() != Some(&vp_key);
+
+            if need_render {
+                if let Ok(frame) = self.engine.render_viewport(
+                    vp_w,
+                    vp_h,
+                    world_cam_x,
+                    world_cam_y,
+                    self.cam_zoom,
+                    self.show_physics_debug,
+                ) {
+                    let color_img = egui::ColorImage::from_rgba_unmultiplied(
+                        [frame.width as usize, frame.height as usize],
+                        &frame.rgba,
+                    );
+                    match &mut self.viewport_texture {
+                        Some(tex) => tex.set(color_img, egui::TextureOptions::NEAREST),
+                        None => {
+                            self.viewport_texture = Some(ctx.load_texture(
+                                "matrix_cpp_viewport",
+                                color_img,
+                                egui::TextureOptions::NEAREST,
+                            ));
+                        }
                     }
+                    self.last_vp_cache_key = Some(vp_key);
+                    self.gpu_viewport_active = true;
+                } else {
+                    self.gpu_viewport_active = false;
                 }
+            }
+
+            if self.gpu_viewport_active {
                 if let Some(tex) = &self.viewport_texture {
                     painter.image(
                         tex.id(),
@@ -1349,9 +2092,7 @@ impl eframe::App for MatrixEditorApp {
                         egui::Color32::WHITE,
                     );
                 }
-                self.gpu_viewport_active = true;
             } else {
-                self.gpu_viewport_active = false;
                 let center = vp_rect.center() + self.cam_offset;
                 let step = (32.0 * self.cam_zoom).max(8.0);
                 let grid_col = egui::Color32::from_rgba_unmultiplied(80, 100, 130, 40);
@@ -1391,12 +2132,12 @@ impl eframe::App for MatrixEditorApp {
                     center.y + e.world_pos_y * self.cam_zoom,
                 );
                 let w = if e.has_sprite {
-                    e.size_x * e.scale_x * self.cam_zoom
+                    e.size_x * e.scale_x.abs() * self.cam_zoom
                 } else {
                     18.0
                 };
                 let h = if e.has_sprite {
-                    e.size_y * e.scale_y * self.cam_zoom
+                    e.size_y * e.scale_y.abs() * self.cam_zoom
                 } else {
                     18.0
                 };
@@ -1446,7 +2187,10 @@ impl eframe::App for MatrixEditorApp {
                             center.y + e.world_pos_y * self.cam_zoom,
                         );
                         let sz = if e.has_sprite {
-                            egui::vec2(e.size_x * e.scale_x * self.cam_zoom, e.size_y * e.scale_y * self.cam_zoom)
+                            egui::vec2(
+                                e.size_x * e.scale_x.abs() * self.cam_zoom,
+                                e.size_y * e.scale_y.abs() * self.cam_zoom,
+                            )
                         } else {
                             egui::vec2(24.0, 24.0)
                         };
@@ -1566,7 +2310,11 @@ impl eframe::App for MatrixEditorApp {
                 });
         }
 
-        ctx.request_repaint();
+        if self.play_mode == PlayMode::Playing {
+            ctx.request_repaint();
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
     }
 }
 
@@ -1623,6 +2371,9 @@ fn main() -> ExitCode {
     };
 
     if headless {
+        if engine.get_entities().map(|e| e.is_empty()).unwrap_or(true) {
+            let _ = engine.load_sample_scene();
+        }
         if let Err(err) = engine.run() {
             eprintln!("CREST Editor headless runtime error: {err}");
             return ExitCode::FAILURE;

@@ -51,6 +51,13 @@ public:
     virtual void onFixedUpdate(Engine& /*engine*/, double /*fixedDt*/) {}
     virtual void onUpdate(Engine& /*engine*/, double /*dt*/) {}
     virtual void onRender(Engine& /*engine*/, double /*alpha*/) {}
+    virtual void onAppPause(Engine& /*engine*/) {}
+    virtual void onAppResume(Engine& /*engine*/) {}
+    virtual void onSurfaceCreated(Engine& /*engine*/,
+                                  void* /*nativeWindow*/,
+                                  std::uint32_t /*width*/,
+                                  std::uint32_t /*height*/) {}
+    virtual void onSurfaceDestroyed(Engine& /*engine*/) {}
     virtual void onShutdown(Engine& /*engine*/) noexcept {}
 };
 
@@ -81,6 +88,8 @@ public:
     void shutdown() noexcept;
 
     [[nodiscard]] bool isInitialized() const noexcept { return initialized_; }
+    [[nodiscard]] bool isSuspended() const noexcept { return suspended_; }
+    [[nodiscard]] bool hasRenderSurface() const noexcept { return hasSurface_; }
     [[nodiscard]] bool isShutdownRequested() const noexcept {
         return shutdownRequested_.load(std::memory_order_acquire);
     }
@@ -110,6 +119,8 @@ private:
     std::atomic<bool> shutdownRequested_{false};
     bool initialized_ = false;
     bool appInitialized_ = false;
+    bool suspended_ = false;
+    bool hasSurface_ = true;
 
     std::uint64_t totalFrames_ = 0;
     std::uint64_t totalFixedSteps_ = 0;

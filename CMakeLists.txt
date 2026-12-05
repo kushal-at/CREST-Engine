@@ -111,12 +111,9 @@ target_link_libraries(matrix_engine INTERFACE
 
 if(MATRIX_BUILD_EXAMPLES)
     add_subdirectory(examples/basic_window)
-    add_subdirectory(examples/pong)
-    add_subdirectory(examples/platformer)
     add_subdirectory(examples/physics_sandbox)
     add_subdirectory(examples/ui_showcase)
-    add_subdirectory(examples/procedural_world)
-    add_subdirectory(examples/mortal2d)
+    add_subdirectory(examples/horizon_city)
 endif()
 
 if(MATRIX_BUILD_BENCHMARKS)
@@ -126,4 +123,56 @@ endif()
 if(MATRIX_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+# Install & CPack Packaging Rules
+if(NOT ANDROID)
+    include(GNUInstallDirs)
+    install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    install(FILES README.md LICENSE DESTINATION "${CMAKE_INSTALL_DOCDIR}")
+    if(TARGET matrix_capi)
+        install(TARGETS matrix_capi
+            RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        )
+    endif()
+    if(TARGET matrix_player)
+        install(TARGETS matrix_player RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    endif()
+    if(TARGET crest_horizon_city)
+        install(TARGETS crest_horizon_city RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+        install(FILES
+            examples/horizon_city/horizon_hud.matrixpack
+            DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        )
+    endif()
+    foreach(_sample IN ITEMS
+        matrix_basic_window
+        matrix_sample_physics_sandbox
+        matrix_sample_ui_showcase
+    )
+        if(TARGET ${_sample})
+            install(TARGETS ${_sample} RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+        endif()
+    endforeach()
+
+    set(CPACK_PACKAGE_NAME "CREST")
+    set(CPACK_PACKAGE_VENDOR "CREST Engine Contributors")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "CREST Engine - Modular 2D/3D Game Engine (Matrix C/C++ Core + Rust Studio)")
+    set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+    set(CPACK_PACKAGE_VERSION_MAJOR "${PROJECT_VERSION_MAJOR}")
+    set(CPACK_PACKAGE_VERSION_MINOR "${PROJECT_VERSION_MINOR}")
+    set(CPACK_PACKAGE_VERSION_PATCH "${PROJECT_VERSION_PATCH}")
+    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+    set(CPACK_RESOURCE_FILE_README "${CMAKE_CURRENT_SOURCE_DIR}/README.md")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "CREST")
+    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "kushal-at <noreply@github.com>")
+    if(NOT CMAKE_CROSSCOMPILING)
+        set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    else()
+        set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
+    endif()
+    set(CPACK_RPM_PACKAGE_LICENSE "MIT")
+    include(CPack)
 endif()

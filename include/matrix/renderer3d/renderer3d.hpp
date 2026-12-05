@@ -33,12 +33,18 @@ struct Material3D {
     Texture2D albedoTexture{};
     Texture2D normalTexture{};
     Texture2D metallicRoughnessTexture{};
+    Texture2D emissiveTexture{};
     bool doubleSided = false;
     bool receiveShadows = true;
+    bool sampleOcclusionFromOrmR = false;
+    bool alphaBlend = false;
     MaterialShadingMode shadingMode = MaterialShadingMode::StandardPBR;
     float windStrength = 0.0f;
     float waterLevel = 0.0f;
     float rimIntensity = 0.22f;
+    float alphaCutoff = 0.01f;
+    float clearcoat = 0.0f;
+    float uvScale = 1.0f;
 };
 
 struct DirectionalLight3D {
@@ -67,6 +73,10 @@ struct Environment3D {
     float windStrength = 1.0f;
     bool enableSkyDome = true;
     bool hdrLinearOutput = false;
+    float fogHeightFalloff = 0.0f;
+    float cloudCoverage = 0.35f;
+    float starIntensity = 0.0f;
+    float wetSurface = 0.0f;
 };
 
 struct MeshDrawDesc {
@@ -170,11 +180,14 @@ private:
     RHI::ShaderHandle skyShader_{};
     RHI::PipelineHandle pbrCullBackPipeline_{};
     RHI::PipelineHandle pbrDoubleSidedPipeline_{};
+    RHI::PipelineHandle pbrAlphaCullBackPipeline_{};
+    RHI::PipelineHandle pbrAlphaDoubleSidedPipeline_{};
     RHI::PipelineHandle shadowPipeline_{};
     RHI::PipelineHandle debugLinePipeline_{};
     RHI::PipelineHandle skyPipeline_{};
 
     RHI::BufferHandle frameCBuffer_{};
+    RHI::BufferHandle shadowFarFrameCBuffer_{};
     RHI::BufferHandle objectCBuffer_{};
     RHI::BufferHandle materialCBuffer_{};
     RHI::BufferHandle skinCBuffer_{};
@@ -200,6 +213,13 @@ private:
     std::vector<PointLight3D> pointLights_;
     std::vector<MeshDrawDesc> queue_;
     std::vector<DebugLineVertex> debugLineVerts_;
+    std::vector<Aabb3D> worldBoundsScratch_;
+    std::vector<const MeshDrawDesc*> visibleOpaqueScratch_;
+    struct AlphaVisibleItem {
+        const MeshDrawDesc* cmd = nullptr;
+        float distSq = 0.0f;
+    };
+    std::vector<AlphaVisibleItem> visibleAlphaScratch_;
 
     std::shared_ptr<bool> aliveToken_ = std::make_shared<bool>(true);
     Renderer3DStats stats_{};

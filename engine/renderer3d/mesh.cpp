@@ -3,9 +3,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <limits>
 #include <sstream>
 #include <unordered_map>
 #include <string>
@@ -306,6 +309,23 @@ Result<Mesh3DData> MeshBuilder::loadObjFromMemory(const std::uint8_t* bytes, std
     std::vector<Vec3> positions;
     std::vector<Vec3> normals;
     std::vector<Vec2> uvs;
+    struct ObjVertKey {
+        int v = -1;
+        int vt = -1;
+        int vn = -1;
+        bool operator==(const ObjVertKey& o) const noexcept {
+            return v == o.v && vt == o.vt && vn == o.vn;
+        }
+    };
+    struct ObjVertKeyHash {
+        std::size_t operator()(const ObjVertKey& k) const noexcept {
+            std::size_t h = static_cast<std::size_t>(k.v) * 73856093u;
+            h ^= static_cast<std::size_t>(k.vt) * 19349663u;
+            h ^= static_cast<std::size_t>(k.vn) * 83492791u;
+            return h;
+        }
+    };
+    std::unordered_map<ObjVertKey, std::uint32_t, ObjVertKeyHash> vertCache;
     Mesh3DData mesh;
 
     std::istringstream is(std::string(reinterpret_cast<const char*>(bytes), sizeBytes));
@@ -360,18 +380,29 @@ Result<Mesh3DData> MeshBuilder::loadObjFromMemory(const std::uint8_t* bytes, std
                 if (ri < 0 || static_cast<std::size_t>(ri) >= positions.size()) {
                     continue;
                 }
-                Vertex3D vert;
-                vert.position = positions[static_cast<std::size_t>(ri)];
-                const int ruv = resolveIdx(vtIdx, uvs.size());
-                if (ruv >= 0 && static_cast<std::size_t>(ruv) < uvs.size()) {
-                    vert.uv = uvs[static_cast<std::size_t>(ruv)];
+                const int rawUv = resolveIdx(vtIdx, uvs.size());
+                const int ruv = (rawUv >= 0 && static_cast<std::size_t>(rawUv) < uvs.size()) ? rawUv : -1;
+                const int rawVn = resolveIdx(vnIdx, normals.size());
+                const int rvn = (rawVn >= 0 && static_cast<std::size_t>(rawVn) < normals.size()) ? rawVn : -1;
+
+                const ObjVertKey key{ri, ruv, rvn};
+                auto it = vertCache.find(key);
+                if (it != vertCache.end()) {
+                    faceVerts.push_back(it->second);
+                } else {
+                    Vertex3D vert;
+                    vert.position = positions[static_cast<std::size_t>(ri)];
+                    if (ruv >= 0) {
+                        vert.uv = uvs[static_cast<std::size_t>(ruv)];
+                    }
+                    if (rvn >= 0) {
+                        vert.normal = normals[static_cast<std::size_t>(rvn)];
+                    }
+                    const std::uint32_t newIdx = static_cast<std::uint32_t>(mesh.vertices.size());
+                    mesh.vertices.push_back(vert);
+                    vertCache.emplace(key, newIdx);
+                    faceVerts.push_back(newIdx);
                 }
-                const int rvn = resolveIdx(vnIdx, normals.size());
-                if (rvn >= 0 && static_cast<std::size_t>(rvn) < normals.size()) {
-                    vert.normal = normals[static_cast<std::size_t>(rvn)];
-                }
-                faceVerts.push_back(static_cast<std::uint32_t>(mesh.vertices.size()));
-                mesh.vertices.push_back(vert);
             }
             for (std::size_t k = 1; k + 1 < faceVerts.size(); ++k) {
                 mesh.indices.push_back(faceVerts[0]);
@@ -500,11 +531,51 @@ private:
             return true;
         }
         if (ch == '-' || std::isdigit(static_cast<unsigned char>(ch))) {
-            char* nextPtr = nullptr;
-            const std::string tmp(p_, static_cast<std::size_t>(std::min<std::ptrdiff_t>(64, end_ - p_)));
-            const double v = std::strtod(tmp.c_str(), &nextPtr);
-            if (nextPtr == tmp.c_str()) return false;
-            p_ += (nextPtr - tmp.c_str());
+            const char* scan = p_;
+            if (*scan == '-') {
+                ++scan;
+            }
+            if (scan >= end_ || !std::isdigit(static_cast<unsigned char>(*scan))) {
+                return false;
+            }
+            if (*scan == '0') {
+                ++scan;
+                if (scan < end_ && (*scan == 'x' || *scan == 'X' ||
+                                     std::isdigit(static_cast<unsigned char>(*scan)))) {
+                    return false;
+                }
+            } else {
+                while (scan < end_ && std::isdigit(static_cast<unsigned char>(*scan))) {
+                    ++scan;
+                }
+            }
+            if (scan < end_ && *scan == '.') {
+                ++scan;
+                if (scan >= end_ || !std::isdigit(static_cast<unsigned char>(*scan))) {
+                    return false;
+                }
+                while (scan < end_ && std::isdigit(static_cast<unsigned char>(*scan))) {
+                    ++scan;
+                }
+            }
+            if (scan < end_ && (*scan == 'e' || *scan == 'E')) {
+                ++scan;
+                if (scan < end_ && (*scan == '+' || *scan == '-')) {
+                    ++scan;
+                }
+                if (scan >= end_ || !std::isdigit(static_cast<unsigned char>(*scan))) {
+                    return false;
+                }
+                while (scan < end_ && std::isdigit(static_cast<unsigned char>(*scan))) {
+                    ++scan;
+                }
+            }
+            double v = 0.0;
+            const auto [ptr, ec] = std::from_chars(p_, scan, v);
+            if (ec != std::errc{} || ptr != scan || !std::isfinite(v)) {
+                return false;
+            }
+            p_ = scan;
             out = JsonVal{};
             out.kind = JsonVal::Kind::Number;
             out.nVal = v;
@@ -711,53 +782,129 @@ Mat4 invertUpper3x3Transpose(const Mat4& mat) noexcept {
     return out;
 }
 
-} // namespace
-
-Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* bytes,
-                                                          std::size_t sizeBytes) {
-    if (bytes == nullptr || sizeBytes < 20u || sizeBytes > 128u * 1024u * 1024u) {
-        return Result<GlbRiggedAsset>::err(ErrorCode::InvalidArgument, "Invalid GLB buffer");
-    }
-    if (readU32LE(bytes) != 0x46546C67u) {
-        return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "Not a valid glTF 2.0 binary header");
-    }
-    const std::uint32_t version = readU32LE(bytes + 4u);
-    const std::uint32_t totalLen = readU32LE(bytes + 8u);
-    if (version != 2u || totalLen > sizeBytes) {
-        return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "Unsupported glTF version or truncated GLB");
-    }
-
-    const std::uint8_t* jsonBytes = nullptr;
-    std::uint32_t jsonLen = 0u;
-    const std::uint8_t* binBytes = nullptr;
-    std::uint32_t binLen = 0u;
-
-    std::size_t offset = 12u;
-    while (offset + 8u <= totalLen) {
-        const std::uint32_t chunkLen = readU32LE(bytes + offset);
-        const std::uint32_t chunkType = readU32LE(bytes + offset + 4u);
-        offset += 8u;
-        if (offset + chunkLen > totalLen) {
-            return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "Truncated GLB chunk");
+bool decodeBase64(std::string_view input, std::vector<std::uint8_t>& out) {
+    static constexpr int kInvalid = -1;
+    auto valOf = [](unsigned char c) noexcept -> int {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+') return 62;
+        if (c == '/') return 63;
+        return kInvalid;
+    };
+    out.clear();
+    out.reserve((input.size() * 3u) / 4u + 4u);
+    int val = 0;
+    int valb = -8;
+    for (unsigned char c : input) {
+        if (c == '=') break;
+        if (std::isspace(c)) continue;
+        const int d = valOf(c);
+        if (d == kInvalid) return false;
+        val = (val << 6) + d;
+        valb += 6;
+        if (valb >= 0) {
+            out.push_back(static_cast<std::uint8_t>((val >> valb) & 0xFF));
+            valb -= 8;
         }
-        if (chunkType == 0x4E4F534Au && jsonBytes == nullptr) {
-            jsonBytes = bytes + offset;
-            jsonLen = chunkLen;
-        } else if (chunkType == 0x004E4942u && binBytes == nullptr) {
-            binBytes = bytes + offset;
-            binLen = chunkLen;
+    }
+    return true;
+}
+
+bool decodeDataUri(const std::string& uri, std::vector<std::uint8_t>& outBytes) {
+    if (uri.rfind("data:", 0) != 0) {
+        return false;
+    }
+    const std::size_t comma = uri.find(',');
+    if (comma == std::string::npos) {
+        return false;
+    }
+    const std::string_view header(uri.data(), comma);
+    const std::string_view payload(uri.data() + comma + 1u, uri.size() - comma - 1u);
+    if (header.find(";base64") != std::string_view::npos) {
+        return decodeBase64(payload, outBytes);
+    }
+    return false;
+}
+
+std::string resolveGltfResourcePath(const std::string& baseDir, const std::string& uri) {
+    if (uri.empty() || uri.rfind("data:", 0) == 0) {
+        return uri;
+    }
+    namespace fs = std::filesystem;
+    const fs::path raw(uri);
+    if (raw.is_absolute() && AssetVFS::exists(uri)) {
+        return uri;
+    }
+    if (!baseDir.empty()) {
+        const fs::path base(baseDir);
+        const std::array<fs::path, 4> candidates = {
+            base / raw,
+            base / "Textures" / raw.filename(),
+            base.parent_path() / "Textures" / raw.filename(),
+            base.parent_path().parent_path() / "Textures" / raw.filename(),
+        };
+        for (const auto& c : candidates) {
+            const std::string s = c.lexically_normal().generic_string();
+            if (AssetVFS::exists(s)) {
+                return s;
+            }
         }
-        offset += chunkLen;
+        return (base / raw).lexically_normal().generic_string();
     }
+    return uri;
+}
 
-    if (jsonBytes == nullptr || jsonLen == 0u) {
-        return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "GLB missing JSON chunk");
-    }
-
+Result<GlbRiggedAsset> parseGltfJsonDocument(const char* jsonText,
+                                             std::size_t jsonLen,
+                                             std::vector<std::vector<std::uint8_t>> ownedBuffers,
+                                             const std::uint8_t* binChunkPtr,
+                                             std::size_t binChunkLen,
+                                             const std::string& baseDir,
+                                             bool bakeNodeTransforms) {
     JsonVal root;
-    MiniJsonParser parser(reinterpret_cast<const char*>(jsonBytes), jsonLen);
+    MiniJsonParser parser(jsonText, jsonLen);
     if (!parser.parse(root) || root.kind != JsonVal::Kind::Object) {
         return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "Failed to parse glTF JSON");
+    }
+
+    struct BufferSpan {
+        const std::uint8_t* data = nullptr;
+        std::size_t size = 0;
+    };
+    std::vector<BufferSpan> buffersSpan;
+    if (binChunkPtr != nullptr && binChunkLen > 0u) {
+        buffersSpan.push_back({binChunkPtr, binChunkLen});
+    } else if (!ownedBuffers.empty()) {
+        for (const auto& b : ownedBuffers) {
+            buffersSpan.push_back({b.data(), b.size()});
+        }
+    }
+
+    // Load external or data-URI buffers declared in glTF JSON when not already supplied by GLB chunk.
+    if (const JsonVal* jBufs = root.get("buffers"); jBufs != nullptr && jBufs->kind == JsonVal::Kind::Array) {
+        for (std::size_t bi = 0; bi < jBufs->arr.size(); ++bi) {
+            if (bi < buffersSpan.size() && buffersSpan[bi].data != nullptr) {
+                continue;
+            }
+            const std::string uri = jBufs->arr[bi].str("uri", "");
+            std::vector<std::uint8_t> bufData;
+            if (!decodeDataUri(uri, bufData) && !uri.empty()) {
+                const std::string resolved = resolveGltfResourcePath(baseDir, uri);
+                auto readRes = AssetVFS::readFile(resolved, 128u * 1024u * 1024u);
+                if (readRes) {
+                    bufData = std::move(readRes.value());
+                }
+            }
+            if (bi >= ownedBuffers.size()) {
+                ownedBuffers.resize(bi + 1u);
+            }
+            ownedBuffers[bi] = std::move(bufData);
+            if (bi >= buffersSpan.size()) {
+                buffersSpan.resize(bi + 1u);
+            }
+            buffersSpan[bi] = {ownedBuffers[bi].data(), ownedBuffers[bi].size()};
+        }
     }
 
     const JsonVal* bufferViews = root.get("bufferViews");
@@ -771,7 +918,7 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
     if (accessors == nullptr || bufferViews == nullptr || meshes == nullptr ||
         accessors->kind != JsonVal::Kind::Array || bufferViews->kind != JsonVal::Kind::Array ||
         meshes->kind != JsonVal::Kind::Array) {
-        return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "GLB missing accessors/bufferViews/meshes");
+        return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "glTF missing accessors/bufferViews/meshes");
     }
 
     struct AccessorSlice {
@@ -783,8 +930,30 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
         bool normalized = false;
     };
 
+    auto readNonNegSize = [](const JsonVal& objVal, const char* key, std::size_t fallback, std::size_t& outSize) -> bool {
+        const JsonVal* v = objVal.get(key);
+        if (v == nullptr) {
+            outSize = fallback;
+            return true;
+        }
+        if (v->kind != JsonVal::Kind::Number || !std::isfinite(v->nVal) ||
+            v->nVal < 0.0 || v->nVal > static_cast<double>(std::numeric_limits<std::uint32_t>::max())) {
+            return false;
+        }
+        outSize = static_cast<std::size_t>(v->nVal);
+        return true;
+    };
+
+    auto getBufferForView = [&](const JsonVal& bv) -> BufferSpan {
+        const int bufIdx = bv.integer("buffer", 0);
+        if (bufIdx < 0 || static_cast<std::size_t>(bufIdx) >= buffersSpan.size()) {
+            return {};
+        }
+        return buffersSpan[static_cast<std::size_t>(bufIdx)];
+    };
+
     auto getAccessor = [&](int accIdx, AccessorSlice& out) -> bool {
-        if (binBytes == nullptr || accIdx < 0 || static_cast<std::size_t>(accIdx) >= accessors->arr.size()) {
+        if (accIdx < 0 || static_cast<std::size_t>(accIdx) >= accessors->arr.size()) {
             return false;
         }
         const JsonVal& acc = accessors->arr[static_cast<std::size_t>(accIdx)];
@@ -793,21 +962,87 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
             return false;
         }
         const JsonVal& bv = bufferViews->arr[static_cast<std::size_t>(bvIdx)];
-        const std::size_t bvOffset = static_cast<std::size_t>(std::max(0, bv.integer("byteOffset", 0)));
-        const std::size_t accOffset = static_cast<std::size_t>(std::max(0, acc.integer("byteOffset", 0)));
+        const BufferSpan buf = getBufferForView(bv);
+        if (buf.data == nullptr || buf.size == 0u) {
+            return false;
+        }
+        std::size_t bvOffset = 0u;
+        std::size_t accOffset = 0u;
+        std::size_t accCount = 0u;
+        if (!readNonNegSize(bv, "byteOffset", 0u, bvOffset) ||
+            !readNonNegSize(acc, "byteOffset", 0u, accOffset) ||
+            !readNonNegSize(acc, "count", 0u, accCount)) {
+            return false;
+        }
         out.compType = acc.integer("componentType", 0);
-        out.count = static_cast<std::size_t>(std::max(0, acc.integer("count", 0)));
+        out.count = accCount;
         out.numComps = gltfTypeComponents(acc.str("type", ""));
         out.normalized = acc.boolean("normalized", false);
         const std::size_t elemBytes = gltfComponentBytes(out.compType) * out.numComps;
         if (elemBytes == 0u || out.count == 0u) return false;
-        out.stride = static_cast<std::size_t>(bv.integer("byteStride", static_cast<int>(elemBytes)));
-        if (out.stride < elemBytes) out.stride = elemBytes;
+
+        std::size_t bvStride = elemBytes;
+        if (bv.get("byteStride") != nullptr) {
+            if (!readNonNegSize(bv, "byteStride", 0u, bvStride) || bvStride < elemBytes || bvStride > 4096u) {
+                return false;
+            }
+        }
+        out.stride = bvStride;
+
+        if (out.count - 1u > (buf.size / out.stride)) {
+            return false;
+        }
+        const std::size_t accSpan = (out.count - 1u) * out.stride + elemBytes;
+        if (bvOffset > buf.size || accOffset > buf.size - bvOffset) {
+            return false;
+        }
         const std::size_t start = bvOffset + accOffset;
-        const std::size_t endByte = start + (out.count - 1u) * out.stride + elemBytes;
-        if (endByte > binLen) return false;
-        out.base = binBytes + start;
+        if (accSpan > buf.size - start) {
+            return false;
+        }
+        if (bv.get("byteLength") != nullptr) {
+            std::size_t bvLength = 0u;
+            if (!readNonNegSize(bv, "byteLength", 0u, bvLength) || bvLength > buf.size - bvOffset ||
+                accOffset > bvLength || accSpan > bvLength - accOffset) {
+                return false;
+            }
+        }
+        out.base = buf.data + start;
         return true;
+    };
+
+    auto extractImageRef = [&](const JsonVal* texInfo,
+                               std::string& outUri,
+                               std::vector<std::uint8_t>& outBytes) -> bool {
+        if (texInfo == nullptr) return false;
+        const int texIdx = texInfo->integer("index", -1);
+        if (textures == nullptr || textures->kind != JsonVal::Kind::Array ||
+            texIdx < 0 || static_cast<std::size_t>(texIdx) >= textures->arr.size()) {
+            return false;
+        }
+        const int srcIdx = textures->arr[static_cast<std::size_t>(texIdx)].integer("source", -1);
+        if (images == nullptr || images->kind != JsonVal::Kind::Array ||
+            srcIdx < 0 || static_cast<std::size_t>(srcIdx) >= images->arr.size()) {
+            return false;
+        }
+        const JsonVal& imgJson = images->arr[static_cast<std::size_t>(srcIdx)];
+        const std::string rawUri = imgJson.str("uri", "");
+        if (!rawUri.empty()) {
+            if (!decodeDataUri(rawUri, outBytes)) {
+                outUri = resolveGltfResourcePath(baseDir, rawUri);
+            }
+        }
+        const int imgBv = imgJson.integer("bufferView", -1);
+        if (imgBv >= 0 && static_cast<std::size_t>(imgBv) < bufferViews->arr.size()) {
+            const JsonVal& bv = bufferViews->arr[static_cast<std::size_t>(imgBv)];
+            const BufferSpan buf = getBufferForView(bv);
+            const std::size_t off = static_cast<std::size_t>(std::max(0, bv.integer("byteOffset", 0)));
+            const std::size_t len = static_cast<std::size_t>(std::max(0, bv.integer("byteLength", 0)));
+            if (buf.data != nullptr && off <= buf.size && len <= buf.size - off && len > 0u) {
+                outBytes.assign(buf.data + off, buf.data + off + len);
+            }
+        }
+        return !outUri.empty() || !outBytes.empty();
     };
 
     GlbRiggedAsset assetOut;
@@ -818,7 +1053,7 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
         const JsonVal* prims = meshJson.get("primitives");
         if (prims == nullptr || prims->kind != JsonVal::Kind::Array) return;
         const bool skinnedNode = (skinIdx >= 0);
-        const Mat4 bakeMat = skinnedNode ? Mat4::identity() : worldMat;
+        const Mat4 bakeMat = (skinnedNode || !bakeNodeTransforms) ? Mat4::identity() : worldMat;
         const Mat4 normMat = invertUpper3x3Transpose(bakeMat);
 
         for (const JsonVal& prim : prims->arr) {
@@ -842,6 +1077,7 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
 
             GlbSubMesh sub;
             sub.nodeName = nodeName;
+            sub.nodeWorldTransform = worldMat;
             sub.isSkinned = skinnedNode || (hasJoints && hasWeights);
             sub.geometry.vertices.resize(posAcc.count);
             for (std::size_t v = 0; v < posAcc.count; ++v) {
@@ -934,11 +1170,41 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
             if (materials != nullptr && materials->kind == JsonVal::Kind::Array &&
                 matIdx >= 0 && static_cast<std::size_t>(matIdx) < materials->arr.size()) {
                 const JsonVal& mat = materials->arr[static_cast<std::size_t>(matIdx)];
+                sub.materialName = mat.str("name", "");
                 sub.doubleSided = mat.boolean("doubleSided", false);
+                const std::string alphaMode = mat.str("alphaMode", "OPAQUE");
+                if (alphaMode == "BLEND") {
+                    sub.alphaBlend = true;
+                } else if (alphaMode == "MASK") {
+                    sub.alphaCutoff = static_cast<float>(mat.num("alphaCutoff", 0.5));
+                }
+                if (const JsonVal* ef = mat.get("emissiveFactor");
+                    ef != nullptr && ef->kind == JsonVal::Kind::Array && ef->arr.size() >= 3) {
+                    sub.emissiveFactor = {
+                        static_cast<float>(ef->arr[0].nVal),
+                        static_cast<float>(ef->arr[1].nVal),
+                        static_cast<float>(ef->arr[2].nVal),
+                        1.0f,
+                    };
+                }
+                (void)extractImageRef(mat.get("normalTexture"),
+                                      sub.normalTextureUri, sub.embeddedNormalTextureBytes);
+                (void)extractImageRef(mat.get("occlusionTexture"),
+                                      sub.occlusionTextureUri, sub.embeddedOcclusionTextureBytes);
+                (void)extractImageRef(mat.get("emissiveTexture"),
+                                      sub.emissiveTextureUri, sub.embeddedEmissiveTextureBytes);
+
                 if (const JsonVal* pbr = mat.get("pbrMetallicRoughness")) {
-                    sub.metallicFactor = static_cast<float>(pbr->num("metallicFactor", 0.0));
-                    sub.roughnessFactor = static_cast<float>(pbr->num("roughnessFactor", 0.7));
-                    if (const JsonVal* bcf = pbr->get("baseColorFactor"); bcf != nullptr && bcf->kind == JsonVal::Kind::Array && bcf->arr.size() >= 3) {
+                    sub.hasMetallicRoughnessTexture = extractImageRef(
+                        pbr->get("metallicRoughnessTexture"),
+                        sub.metallicRoughnessTextureUri,
+                        sub.embeddedMetallicRoughnessTextureBytes);
+                    sub.metallicFactor = static_cast<float>(
+                        pbr->num("metallicFactor", sub.hasMetallicRoughnessTexture ? 1.0 : 0.0));
+                    sub.roughnessFactor = static_cast<float>(
+                        pbr->num("roughnessFactor", sub.hasMetallicRoughnessTexture ? 1.0 : 0.7));
+                    if (const JsonVal* bcf = pbr->get("baseColorFactor");
+                        bcf != nullptr && bcf->kind == JsonVal::Kind::Array && bcf->arr.size() >= 3) {
                         sub.baseColorFactor = {
                             static_cast<float>(bcf->arr[0].nVal),
                             static_cast<float>(bcf->arr[1].nVal),
@@ -946,27 +1212,8 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
                             (bcf->arr.size() >= 4) ? static_cast<float>(bcf->arr[3].nVal) : 1.0f,
                         };
                     }
-                    if (const JsonVal* bct = pbr->get("baseColorTexture")) {
-                        const int texIdx = bct->integer("index", -1);
-                        if (textures != nullptr && textures->kind == JsonVal::Kind::Array &&
-                            texIdx >= 0 && static_cast<std::size_t>(texIdx) < textures->arr.size()) {
-                            const int srcIdx = textures->arr[static_cast<std::size_t>(texIdx)].integer("source", -1);
-                            if (images != nullptr && images->kind == JsonVal::Kind::Array &&
-                                srcIdx >= 0 && static_cast<std::size_t>(srcIdx) < images->arr.size()) {
-                                const JsonVal& imgJson = images->arr[static_cast<std::size_t>(srcIdx)];
-                                sub.textureUri = imgJson.str("uri", "");
-                                const int imgBv = imgJson.integer("bufferView", -1);
-                                if (binBytes != nullptr && imgBv >= 0 && static_cast<std::size_t>(imgBv) < bufferViews->arr.size()) {
-                                    const JsonVal& bv = bufferViews->arr[static_cast<std::size_t>(imgBv)];
-                                    const std::size_t off = static_cast<std::size_t>(std::max(0, bv.integer("byteOffset", 0)));
-                                    const std::size_t len = static_cast<std::size_t>(std::max(0, bv.integer("byteLength", 0)));
-                                    if (off + len <= binLen && len > 0u) {
-                                        sub.embeddedTextureBytes.assign(binBytes + off, binBytes + off + len);
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    (void)extractImageRef(pbr->get("baseColorTexture"),
+                                          sub.textureUri, sub.embeddedTextureBytes);
                 }
             }
 
@@ -1007,9 +1254,13 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
             rootNodes.push_back(0);
         }
 
+        std::vector<std::uint8_t> visitedNodes(nodes->arr.size(), 0u);
         auto traverseNode = [&](auto& self, int nodeIdx, const Mat4& parentWorld, int depth) -> void {
             if (depth > 64 || nodeIdx < 0 || static_cast<std::size_t>(nodeIdx) >= nodes->arr.size()) return;
-            const JsonVal& node = nodes->arr[static_cast<std::size_t>(nodeIdx)];
+            const std::size_t ui = static_cast<std::size_t>(nodeIdx);
+            if (visitedNodes[ui] != 0u) return;
+            visitedNodes[ui] = 1u;
+            const JsonVal& node = nodes->arr[ui];
             const Mat4 world = parentWorld * gltfNodeLocalMatrix(node);
             const int meshIdx = node.integer("mesh", -1);
             const int skinIdx = node.integer("skin", -1);
@@ -1039,7 +1290,7 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
     }
 
     if (assetOut.submeshes.empty()) {
-        return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "GLB contained no renderable triangle primitives");
+        return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "glTF contained no renderable triangle primitives");
     }
 
     // Parse glTF skins -> Skeleton3D
@@ -1179,13 +1430,85 @@ Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* 
     return Result<GlbRiggedAsset>::ok(std::move(assetOut));
 }
 
+} // namespace
+
+Result<GlbRiggedAsset> MeshBuilder::loadGltfFromMemory(const std::uint8_t* bytes,
+                                                       std::size_t sizeBytes,
+                                                       const std::string& baseDir,
+                                                       bool bakeNodeTransforms) {
+    if (bytes == nullptr || sizeBytes < 2u || sizeBytes > 128u * 1024u * 1024u) {
+        return Result<GlbRiggedAsset>::err(ErrorCode::InvalidArgument, "Invalid glTF buffer");
+    }
+    if (sizeBytes >= 20u && readU32LE(bytes) == 0x46546C67u) {
+        const std::uint32_t version = readU32LE(bytes + 4u);
+        const std::uint32_t totalLen = readU32LE(bytes + 8u);
+        if (version != 2u || totalLen > sizeBytes) {
+            return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "Unsupported glTF version or truncated GLB");
+        }
+        const std::uint8_t* jsonBytes = nullptr;
+        std::uint32_t jsonLen = 0u;
+        const std::uint8_t* binBytes = nullptr;
+        std::uint32_t binLen = 0u;
+        std::size_t offset = 12u;
+        while (offset + 8u <= totalLen) {
+            const std::uint32_t chunkLen = readU32LE(bytes + offset);
+            const std::uint32_t chunkType = readU32LE(bytes + offset + 4u);
+            offset += 8u;
+            if (offset + chunkLen > totalLen) {
+                return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "Truncated GLB chunk");
+            }
+            if (chunkType == 0x4E4F534Au && jsonBytes == nullptr) {
+                jsonBytes = bytes + offset;
+                jsonLen = chunkLen;
+            } else if (chunkType == 0x004E4942u && binBytes == nullptr) {
+                binBytes = bytes + offset;
+                binLen = chunkLen;
+            }
+            offset += chunkLen;
+        }
+        if (jsonBytes == nullptr || jsonLen == 0u) {
+            return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "GLB missing JSON chunk");
+        }
+        return parseGltfJsonDocument(reinterpret_cast<const char*>(jsonBytes), jsonLen, {},
+                                     binBytes, binLen, baseDir, bakeNodeTransforms);
+    }
+    return parseGltfJsonDocument(reinterpret_cast<const char*>(bytes), sizeBytes, {},
+                                 nullptr, 0u, baseDir, bakeNodeTransforms);
+}
+
+Result<GlbRiggedAsset> MeshBuilder::loadGltfFile(const std::string& path,
+                                                 bool bakeNodeTransforms) {
+    auto fileRes = AssetVFS::readFile(path, 128u * 1024u * 1024u);
+    if (!fileRes) {
+        return Result<GlbRiggedAsset>::err(fileRes.error());
+    }
+    const std::string baseDir = std::filesystem::path(path).parent_path().generic_string();
+    const auto& bytes = fileRes.value();
+    return loadGltfFromMemory(bytes.data(), bytes.size(), baseDir, bakeNodeTransforms);
+}
+
+Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFromMemory(const std::uint8_t* bytes,
+                                                          std::size_t sizeBytes) {
+    if (bytes == nullptr || sizeBytes < 20u || sizeBytes > 128u * 1024u * 1024u) {
+        return Result<GlbRiggedAsset>::err(ErrorCode::InvalidArgument, "Invalid GLB buffer");
+    }
+    if (readU32LE(bytes) != 0x46546C67u) {
+        return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "Not a valid glTF 2.0 binary header");
+    }
+    return loadGltfFromMemory(bytes, sizeBytes, {}, true);
+}
+
 Result<GlbRiggedAsset> MeshBuilder::loadGlbRiggedFile(const std::string& path) {
     auto fileRes = AssetVFS::readFile(path, 128u * 1024u * 1024u);
     if (!fileRes) {
         return Result<GlbRiggedAsset>::err(fileRes.error());
     }
     const auto& bytes = fileRes.value();
-    return loadGlbRiggedFromMemory(bytes.data(), bytes.size());
+    if (bytes.size() < 20u || readU32LE(bytes.data()) != 0x46546C67u) {
+        return Result<GlbRiggedAsset>::err(ErrorCode::IoFailure, "Not a valid glTF 2.0 binary header");
+    }
+    const std::string baseDir = std::filesystem::path(path).parent_path().generic_string();
+    return loadGltfFromMemory(bytes.data(), bytes.size(), baseDir, true);
 }
 
 Result<std::vector<GlbSubMesh>> MeshBuilder::loadGlbFromMemory(const std::uint8_t* bytes,

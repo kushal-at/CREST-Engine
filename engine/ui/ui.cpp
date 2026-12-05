@@ -126,8 +126,8 @@ bool mapAssetIcon(UIIcon icon, UIAssetIcon& out) noexcept {
 UITheme UITheme::obsidianTactical() noexcept {
     UITheme t;
     t.windowBg = Color::fromRgba8(10, 14, 20, 246);
-    t.panelBg = Color::fromRgba8(18, 24, 34, 238);
-    t.panelBgBottom = Color::fromRgba8(12, 17, 25, 244);
+    t.panelBg = Color::fromRgba8(24, 37, 46, 250);
+    t.panelBgBottom = Color::fromRgba8(17, 26, 33, 250);
     t.panelHeaderBg = Color::fromRgba8(24, 32, 44, 246);
     t.surfaceElevated = Color::fromRgba8(28, 36, 49, 246);
     t.surfaceWell = Color::fromRgba8(9, 12, 18, 240);
@@ -136,20 +136,20 @@ UITheme UITheme::obsidianTactical() noexcept {
     t.buttonHover = Color::fromRgba8(45, 56, 74, 252);
     t.buttonPressed = Color::fromRgba8(23, 29, 40, 255);
 
-    t.accent = Color::fromRgba8(238, 91, 65, 255);
-    t.accentSecondary = Color::fromRgba8(205, 186, 140, 255);
-    t.accentText = Color::fromRgba8(255, 255, 255, 255);
+    t.accent = Color::fromRgba8(255, 196, 107, 255);
+    t.accentSecondary = Color::fromRgba8(112, 198, 255, 255);
+    t.accentText = Color::fromRgba8(17, 26, 33, 255);
 
-    t.textColor = Color::fromRgba8(236, 232, 225, 255);
-    t.mutedTextColor = Color::fromRgba8(166, 178, 184, 255);
+    t.textColor = Color::fromRgba8(237, 243, 243, 255);
+    t.mutedTextColor = Color::fromRgba8(161, 178, 186, 255);
     t.borderColor = Color::fromRgba8(236, 232, 225, 28);
     t.borderSubtle = Color::fromRgba8(236, 232, 225, 16);
     t.focusBorder = Color::fromRgba8(255, 70, 85, 225);
     t.shadowColor = Color::fromRgba8(0, 0, 0, 145);
 
-    t.successColor = Color::fromRgba8(52, 211, 153, 255);
+    t.successColor = Color::fromRgba8(154, 218, 191, 255);
     t.warningColor = Color::fromRgba8(245, 180, 65, 255);
-    t.dangerColor = Color::fromRgba8(239, 68, 68, 255);
+    t.dangerColor = Color::fromRgba8(255, 133, 139, 255);
 
     t.cornerRadius = 4.0f;
     t.cardRadius = 6.0f;
@@ -1386,19 +1386,15 @@ void ImmediateUI::keycap(Renderer2D& renderer,
     const float capH = 24.0f;
     const RectF capRect{topLeft.x, topLeft.y, capW, capH};
 
-    if (assets_.isValid() && assets_.keycapSkin().isValid()) {
-        assets_.drawKeycapSkin(renderer, capRect, Color::fromRgba8(190, 202, 220, 245), layer);
-    } else {
-        SdfBoxDesc cap;
-        cap.rect = capRect;
-        cap.radii = CornerRadii::all(4.0f);
-        cap.fillTop = theme.surfaceElevated;
-        cap.fillBottom = theme.panelBgBottom;
-        cap.borderColor = theme.borderColor;
-        cap.borderThickness = 1.0f;
-        cap.layer = layer;
-        renderer.drawSdfBox(cap);
-    }
+    SdfBoxDesc cap;
+    cap.rect = capRect;
+    cap.radii = CornerRadii::all(2.0f);
+    cap.fillTop = theme.surfaceWell;
+    cap.fillBottom = theme.surfaceWell;
+    cap.borderColor = theme.mutedTextColor.withAlpha(0.5f);
+    cap.borderThickness = 1.0f;
+    cap.layer = layer;
+    renderer.drawSdfBox(cap);
 
     fonts_.mono.drawAligned(renderer, keyLabel, {capRect.x, capRect.y - 1.0f, capRect.width, capRect.height},
                             FontHAlign::Center, FontVAlign::Center,
@@ -1505,7 +1501,10 @@ bool ImmediateUI::buttonEx(Renderer2D& renderer,
     box.shadowOffset = {0.0f, 4.0f};
     box.shadowColor = (variant == ButtonVariant::Primary) ? acc.withAlpha(0.28f) : theme.shadowColor;
     box.layer = layer;
-    renderer.drawSdfBox(box);
+    const char* skin = variant == ButtonVariant::Primary ? "button_primary-skin" : "button_secondary-skin";
+    if (mouseDown_ && hover) skin = variant == ButtonVariant::Primary ? "button_primary-pressed-skin" : "button_secondary-pressed-skin";
+    else if (hover) skin = variant == ButtonVariant::Primary ? "button_primary-hover-skin" : "button_secondary-hover-skin";
+    if (variant == ButtonVariant::Ghost || !assets_.drawRelay(renderer, skin, drawRect, Color::white(), layer)) renderer.drawSdfBox(box);
 
     if (variant != ButtonVariant::Ghost) {
         drawTopHighlight(renderer, drawRect, Color::fromRgba8(255, 255, 255, 24), static_cast<std::int16_t>(layer + 1));

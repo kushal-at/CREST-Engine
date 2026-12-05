@@ -155,6 +155,7 @@ private:
     std::unordered_set<std::string> failedMeshes3D_;
     Renderer3D* cachedRenderer3D_ = nullptr;
     std::shared_ptr<const bool> cachedRenderer3DAlive_;
+    std::vector<ECS::EntityId> transformRootsScratch_;
 };
 
 } // namespace Matrix

@@ -1,4 +1,5 @@
 #include "matrix/ui/ui_font.hpp"
+#include "ui_asset_path.hpp"
 
 #include <algorithm>
 #include <array>
@@ -41,31 +42,160 @@ struct RasterizedGlyph {
     std::vector<std::uint8_t> alpha; // w * h
 };
 
-// Fallback smooth antialiased vector stroke glyph rasterizer for non-Win32 or missing system fonts.
+// Smooth antialiased vector/bitmap glyph rasterizer for Android and other non-Win32 targets.
+const std::array<std::uint8_t, 5>& lookupAscii5x7(std::uint32_t cp) noexcept {
+    static constexpr std::array<std::array<std::uint8_t, 5>, 95> kTable = {{
+        {0x00, 0x00, 0x00, 0x00, 0x00}, // ' ' 32
+        {0x00, 0x00, 0x5F, 0x00, 0x00}, // '!' 33
+        {0x00, 0x07, 0x00, 0x07, 0x00}, // '"' 34
+        {0x14, 0x7F, 0x14, 0x7F, 0x14}, // '#' 35
+        {0x24, 0x2A, 0x7F, 0x2A, 0x12}, // '$' 36
+        {0x23, 0x13, 0x08, 0x64, 0x62}, // '%' 37
+        {0x36, 0x49, 0x55, 0x22, 0x50}, // '&' 38
+        {0x00, 0x05, 0x03, 0x00, 0x00}, // '\'' 39
+        {0x00, 0x1C, 0x22, 0x41, 0x00}, // '(' 40
+        {0x00, 0x41, 0x22, 0x1C, 0x00}, // ')' 41
+        {0x14, 0x08, 0x3E, 0x08, 0x14}, // '*' 42
+        {0x08, 0x08, 0x3E, 0x08, 0x08}, // '+' 43
+        {0x00, 0x50, 0x30, 0x00, 0x00}, // ',' 44
+        {0x08, 0x08, 0x08, 0x08, 0x08}, // '-' 45
+        {0x00, 0x60, 0x60, 0x00, 0x00}, // '.' 46
+        {0x20, 0x10, 0x08, 0x04, 0x02}, // '/' 47
+        {0x3E, 0x51, 0x49, 0x45, 0x3E}, // '0' 48
+        {0x00, 0x42, 0x7F, 0x40, 0x00}, // '1' 49
+        {0x42, 0x61, 0x51, 0x49, 0x46}, // '2' 50
+        {0x21, 0x41, 0x45, 0x4B, 0x31}, // '3' 51
+        {0x18, 0x14, 0x12, 0x7F, 0x10}, // '4' 52
+        {0x27, 0x45, 0x45, 0x45, 0x39}, // '5' 53
+        {0x3C, 0x4A, 0x49, 0x49, 0x30}, // '6' 54
+        {0x01, 0x71, 0x09, 0x05, 0x03}, // '7' 55
+        {0x36, 0x49, 0x49, 0x49, 0x36}, // '8' 56
+        {0x06, 0x49, 0x49, 0x29, 0x1E}, // '9' 57
+        {0x00, 0x36, 0x36, 0x00, 0x00}, // ':' 58
+        {0x00, 0x56, 0x36, 0x00, 0x00}, // ';' 59
+        {0x08, 0x14, 0x22, 0x41, 0x00}, // '<' 60
+        {0x14, 0x14, 0x14, 0x14, 0x14}, // '=' 61
+        {0x00, 0x41, 0x22, 0x14, 0x08}, // '>' 62
+        {0x02, 0x01, 0x51, 0x09, 0x06}, // '?' 63
+        {0x32, 0x49, 0x79, 0x41, 0x3E}, // '@' 64
+        {0x7E, 0x11, 0x11, 0x11, 0x7E}, // 'A' 65
+        {0x7F, 0x49, 0x49, 0x49, 0x36}, // 'B' 66
+        {0x3E, 0x41, 0x41, 0x41, 0x22}, // 'C' 67
+        {0x7F, 0x41, 0x41, 0x22, 0x1C}, // 'D' 68
+        {0x7F, 0x49, 0x49, 0x49, 0x41}, // 'E' 69
+        {0x7F, 0x09, 0x09, 0x09, 0x01}, // 'F' 70
+        {0x3E, 0x41, 0x49, 0x49, 0x7A}, // 'G' 71
+        {0x7F, 0x08, 0x08, 0x08, 0x7F}, // 'H' 72
+        {0x00, 0x41, 0x7F, 0x41, 0x00}, // 'I' 73
+        {0x20, 0x40, 0x41, 0x3F, 0x01}, // 'J' 74
+        {0x7F, 0x08, 0x14, 0x22, 0x41}, // 'K' 75
+        {0x7F, 0x40, 0x40, 0x40, 0x40}, // 'L' 76
+        {0x7F, 0x02, 0x0C, 0x02, 0x7F}, // 'M' 77
+        {0x7F, 0x04, 0x08, 0x10, 0x7F}, // 'N' 78
+        {0x3E, 0x41, 0x41, 0x41, 0x3E}, // 'O' 79
+        {0x7F, 0x09, 0x09, 0x09, 0x06}, // 'P' 80
+        {0x3E, 0x41, 0x51, 0x21, 0x5E}, // 'Q' 81
+        {0x7F, 0x09, 0x19, 0x29, 0x46}, // 'R' 82
+        {0x46, 0x49, 0x49, 0x49, 0x31}, // 'S' 83
+        {0x01, 0x01, 0x7F, 0x01, 0x01}, // 'T' 84
+        {0x3F, 0x40, 0x40, 0x40, 0x3F}, // 'U' 85
+        {0x1F, 0x20, 0x40, 0x20, 0x1F}, // 'V' 86
+        {0x3F, 0x40, 0x38, 0x40, 0x3F}, // 'W' 87
+        {0x63, 0x14, 0x08, 0x14, 0x63}, // 'X' 88
+        {0x07, 0x08, 0x70, 0x08, 0x07}, // 'Y' 89
+        {0x61, 0x51, 0x49, 0x45, 0x43}, // 'Z' 90
+        {0x00, 0x7F, 0x41, 0x41, 0x00}, // '[' 91
+        {0x02, 0x04, 0x08, 0x10, 0x20}, // '\\' 92
+        {0x00, 0x41, 0x41, 0x7F, 0x00}, // ']' 93
+        {0x04, 0x02, 0x01, 0x02, 0x04}, // '^' 94
+        {0x40, 0x40, 0x40, 0x40, 0x40}, // '_' 95
+        {0x00, 0x01, 0x02, 0x04, 0x00}, // '`' 96
+        {0x20, 0x54, 0x54, 0x54, 0x78}, // 'a' 97
+        {0x7F, 0x48, 0x44, 0x44, 0x38}, // 'b' 98
+        {0x38, 0x44, 0x44, 0x44, 0x20}, // 'c' 99
+        {0x38, 0x44, 0x44, 0x48, 0x7F}, // 'd' 100
+        {0x38, 0x54, 0x54, 0x54, 0x18}, // 'e' 101
+        {0x08, 0x7E, 0x09, 0x01, 0x02}, // 'f' 102
+        {0x0C, 0x52, 0x52, 0x52, 0x3E}, // 'g' 103
+        {0x7F, 0x08, 0x04, 0x04, 0x78}, // 'h' 104
+        {0x00, 0x44, 0x7D, 0x40, 0x00}, // 'i' 105
+        {0x20, 0x40, 0x44, 0x3D, 0x00}, // 'j' 106
+        {0x7F, 0x10, 0x28, 0x44, 0x00}, // 'k' 107
+        {0x00, 0x41, 0x7F, 0x40, 0x00}, // 'l' 108
+        {0x7C, 0x04, 0x18, 0x04, 0x78}, // 'm' 109
+        {0x7C, 0x08, 0x04, 0x04, 0x78}, // 'n' 110
+        {0x38, 0x44, 0x44, 0x44, 0x38}, // 'o' 111
+        {0x7C, 0x14, 0x14, 0x14, 0x08}, // 'p' 112
+        {0x08, 0x14, 0x14, 0x18, 0x7C}, // 'q' 113
+        {0x7C, 0x08, 0x04, 0x04, 0x08}, // 'r' 114
+        {0x48, 0x54, 0x54, 0x54, 0x20}, // 's' 115
+        {0x04, 0x3F, 0x44, 0x40, 0x20}, // 't' 116
+        {0x3C, 0x40, 0x40, 0x20, 0x7C}, // 'u' 117
+        {0x1C, 0x20, 0x40, 0x20, 0x1C}, // 'v' 118
+        {0x3C, 0x40, 0x30, 0x40, 0x3C}, // 'w' 119
+        {0x44, 0x28, 0x10, 0x28, 0x44}, // 'x' 120
+        {0x0C, 0x50, 0x50, 0x50, 0x3C}, // 'y' 121
+        {0x44, 0x64, 0x54, 0x4C, 0x44}, // 'z' 122
+        {0x00, 0x08, 0x36, 0x41, 0x00}, // '{' 123
+        {0x00, 0x00, 0x7F, 0x00, 0x00}, // '|' 124
+        {0x00, 0x41, 0x36, 0x08, 0x00}, // '}' 125
+        {0x08, 0x04, 0x08, 0x10, 0x08}, // '~' 126
+    }};
+    static constexpr std::array<std::uint8_t, 5> kEllipsis = {0x60, 0x00, 0x60, 0x00, 0x60};
+    if (cp == 0x2026u) {
+        return kEllipsis;
+    }
+    if (cp < kAsciiStart || cp > kAsciiEnd) {
+        return kTable['?' - kAsciiStart];
+    }
+    return kTable[cp - kAsciiStart];
+}
+
 void buildFallbackGlyph(std::uint32_t cp, float pixelSize, RasterizedGlyph& out) {
     out.codepoint = cp;
     const float h = std::max(10.0f, pixelSize * 0.72f);
-    const float w = std::max(6.0f, h * 0.56f);
+    const float w = std::max(6.0f, h * 0.62f);
     if (cp == ' ') {
         out.w = 0;
         out.h = 0;
-        out.advanceX = w * 0.65f;
+        out.advanceX = w * 0.56f;
         return;
     }
+
+    const auto& cols = lookupAscii5x7(cp);
     const std::uint32_t gw = static_cast<std::uint32_t>(std::ceil(w)) + 2u;
     const std::uint32_t gh = static_cast<std::uint32_t>(std::ceil(h)) + 2u;
     out.w = gw;
     out.h = gh;
     out.bearingX = 1.0f;
     out.bearingY = h;
-    out.advanceX = w + pixelSize * 0.14f;
+    out.advanceX = w + std::max(2.0f, pixelSize * 0.14f);
     out.alpha.assign(static_cast<std::size_t>(gw) * gh, 0u);
 
-    // Draw clean soft geometric rounded glyph block as safe fallback
-    for (std::uint32_t y = 1; y + 1 < gh; ++y) {
-        for (std::uint32_t x = 1; x + 1 < gw; ++x) {
-            const bool border = (x == 1 || x + 2 == gw || y == 1 || y + 2 == gh);
-            out.alpha[static_cast<std::size_t>(y) * gw + x] = border ? 220u : 80u;
+    auto sampleBit = [&](float fx, float fy) -> float {
+        const int gx = static_cast<int>(std::floor(fx * 5.0f));
+        const int gy = static_cast<int>(std::floor(fy * 7.0f));
+        if (gx < 0 || gx >= 5 || gy < 0 || gy >= 7) {
+            return 0.0f;
+        }
+        return ((cols[static_cast<std::size_t>(gx)] >> static_cast<unsigned>(gy)) & 1u) ? 1.0f : 0.0f;
+    };
+
+    const float invW = 1.0f / std::max(1.0f, w);
+    const float invH = 1.0f / std::max(1.0f, h);
+    for (std::uint32_t y = 0; y < gh; ++y) {
+        for (std::uint32_t x = 0; x < gw; ++x) {
+            float accum = 0.0f;
+            for (int sy = 0; sy < 4; ++sy) {
+                for (int sx = 0; sx < 4; ++sx) {
+                    const float px = (static_cast<float>(x) - 1.0f + (static_cast<float>(sx) + 0.5f) * 0.25f) * invW;
+                    const float py = (static_cast<float>(y) - 1.0f + (static_cast<float>(sy) + 0.5f) * 0.25f) * invH;
+                    accum += sampleBit(px, py);
+                }
+            }
+            const float cov = std::clamp((accum / 16.0f) * 1.18f, 0.0f, 1.0f);
+            out.alpha[static_cast<std::size_t>(y) * gw + x] =
+                static_cast<std::uint8_t>(std::lround(cov * 255.0f));
         }
     }
 }
@@ -100,6 +230,7 @@ Result<void> UIFont::initialize(Renderer2D& renderer, const UIFontDesc& desc) {
 
     bool rasterizedWin32 = false;
 #if defined(_WIN32)
+    if (!desc_.forceBuiltinFallback) {
     const float rasterScale = static_cast<float>(std::clamp(desc_.rasterScale, 1u, 3u));
     const float rasterSize = desc_.pixelSize * rasterScale;
     std::wstring addedFontPath;
@@ -222,6 +353,7 @@ Result<void> UIFont::initialize(Renderer2D& renderer, const UIFontDesc& desc) {
 
     if (!addedFontPath.empty()) {
         RemoveFontResourceExW(addedFontPath.c_str(), FR_PRIVATE, nullptr);
+    }
     }
 #endif
 
@@ -560,32 +692,41 @@ Result<void> UIFontSet::initializeDefaults(Renderer2D& renderer) {
     boundRendererPtr_ = &renderer;
 
     UIFontDesc dDisplay;
-    dDisplay.familyName = "Bahnschrift";
+    dDisplay.familyName = "Rajdhani SemiBold";
+    dDisplay.ttfPath = relayAssetPath("fonts/Rajdhani-SemiBold.ttf").string();
     dDisplay.pixelSize = 34.0f;
     dDisplay.rasterScale = 2;
     dDisplay.weight = 700;
     if (auto r = display.initialize(renderer, dDisplay); !r) return r;
 
     UIFontDesc dHeading;
-    dHeading.familyName = "Bahnschrift";
+    dHeading.familyName = "Rajdhani SemiBold";
+    dHeading.ttfPath = dDisplay.ttfPath;
+    dHeading.rasterScale = 2;
     dHeading.pixelSize = 21.0f;
     dHeading.weight = 600;
     if (auto r = heading.initialize(renderer, dHeading); !r) return r;
 
     UIFontDesc dBody;
-    dBody.familyName = "Segoe UI";
+    dBody.familyName = "Rajdhani SemiBold";
+    dBody.ttfPath = dDisplay.ttfPath;
+    dBody.rasterScale = 2;
     dBody.pixelSize = 16.0f;
     dBody.weight = 600;
     if (auto r = body.initialize(renderer, dBody); !r) return r;
 
     UIFontDesc dCap;
-    dCap.familyName = "Segoe UI";
+    dCap.familyName = "Rajdhani SemiBold";
+    dCap.ttfPath = dDisplay.ttfPath;
+    dCap.rasterScale = 2;
     dCap.pixelSize = 13.0f;
     dCap.weight = 400;
     if (auto r = caption.initialize(renderer, dCap); !r) return r;
 
     UIFontDesc dMono;
-    dMono.familyName = "Consolas";
+    dMono.familyName = "Rajdhani SemiBold";
+    dMono.ttfPath = dDisplay.ttfPath;
+    dMono.rasterScale = 2;
     dMono.pixelSize = 14.0f;
     dMono.weight = 700;
     dMono.tabularNumbers = true;

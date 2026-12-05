@@ -74,6 +74,47 @@ enum class KeyModifiers : std::uint8_t {
     return (static_cast<std::uint8_t>(flags) & static_cast<std::uint8_t>(test)) != 0;
 }
 
+enum class GamepadButton : std::uint8_t {
+    A = 0,
+    B,
+    X,
+    Y,
+    LeftBumper,
+    RightBumper,
+    Back,
+    Start,
+    Guide,
+    LeftThumb,
+    RightThumb,
+    DPadUp,
+    DPadRight,
+    DPadDown,
+    DPadLeft,
+    Count
+};
+
+enum class GamepadAxis : std::uint8_t {
+    LeftX = 0,
+    LeftY,
+    RightX,
+    RightY,
+    LeftTrigger,
+    RightTrigger,
+    Count
+};
+
+struct TouchPoint {
+    std::int32_t id = -1;
+    float x = 0.0f;
+    float y = 0.0f;
+    float deltaX = 0.0f;
+    float deltaY = 0.0f;
+    float pressure = 0.0f;
+    bool active = false;
+    bool pressedThisFrame = false;
+    bool releasedThisFrame = false;
+};
+
 enum class PlatformEventType : std::uint8_t {
     None = 0,
     WindowCloseRequested,
@@ -86,7 +127,19 @@ enum class PlatformEventType : std::uint8_t {
     MouseMoved,
     MouseButtonDown,
     MouseButtonUp,
-    MouseScrolled
+    MouseScrolled,
+    TouchDown,
+    TouchMoved,
+    TouchUp,
+    TouchCancelled,
+    GamepadButtonDown,
+    GamepadButtonUp,
+    GamepadAxisMoved,
+    AppSuspended,
+    AppResumed,
+    SurfaceCreated,
+    SurfaceDestroyed,
+    LowMemory
 };
 
 struct PlatformEvent {
@@ -133,10 +186,32 @@ struct PlatformEvent {
             float deltaX;
             float deltaY;
         } mouseScroll;
+
+        struct {
+            std::int32_t pointerId;
+            float x;
+            float y;
+            float pressure;
+        } touch;
+
+        struct {
+            std::uint8_t gamepadIndex;
+            GamepadButton button;
+            GamepadAxis axis;
+            float value;
+        } gamepad;
+
+        struct {
+            void* nativeWindow;
+            std::uint32_t width;
+            std::uint32_t height;
+        } surface;
     } data{};
 };
 
 [[nodiscard]] const char* keyCodeName(KeyCode key) noexcept;
 [[nodiscard]] const char* mouseButtonName(MouseButton button) noexcept;
+[[nodiscard]] const char* gamepadButtonName(GamepadButton button) noexcept;
+[[nodiscard]] const char* gamepadAxisName(GamepadAxis axis) noexcept;
 
 } // namespace Matrix

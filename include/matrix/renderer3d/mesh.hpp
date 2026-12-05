@@ -42,14 +42,28 @@ struct Mesh3D {
 
 struct GlbSubMesh {
     std::string nodeName;
+    std::string materialName;
     Mesh3DData geometry;
+    Mat4 nodeWorldTransform = Mat4::identity();
     Color baseColorFactor = Color::white();
+    Color emissiveFactor = Color::black();
     float metallicFactor = 0.0f;
     float roughnessFactor = 0.7f;
     bool doubleSided = false;
+    bool alphaBlend = false;
+    float alphaCutoff = 0.0f;
+    bool hasMetallicRoughnessTexture = false;
     bool isSkinned = false;
     std::string textureUri;
     std::vector<std::uint8_t> embeddedTextureBytes;
+    std::string normalTextureUri;
+    std::vector<std::uint8_t> embeddedNormalTextureBytes;
+    std::string metallicRoughnessTextureUri;
+    std::vector<std::uint8_t> embeddedMetallicRoughnessTextureBytes;
+    std::string occlusionTextureUri;
+    std::vector<std::uint8_t> embeddedOcclusionTextureBytes;
+    std::string emissiveTextureUri;
+    std::vector<std::uint8_t> embeddedEmissiveTextureBytes;
 };
 
 struct GlbRiggedAsset {
@@ -86,6 +100,13 @@ public:
     [[nodiscard]] static Result<GlbRiggedAsset> loadGlbRiggedFromMemory(const std::uint8_t* bytes,
                                                                         std::size_t sizeBytes);
     [[nodiscard]] static Result<GlbRiggedAsset> loadGlbRiggedFile(const std::string& path);
+
+    [[nodiscard]] static Result<GlbRiggedAsset> loadGltfFromMemory(const std::uint8_t* bytes,
+                                                                     std::size_t sizeBytes,
+                                                                     const std::string& baseDir = {},
+                                                                     bool bakeNodeTransforms = true);
+    [[nodiscard]] static Result<GlbRiggedAsset> loadGltfFile(const std::string& path,
+                                                               bool bakeNodeTransforms = true);
 };
 
 } // namespace Matrix

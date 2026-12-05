@@ -20,4 +20,9 @@ if(WIN32)
         PRIVATE
             ole32
     )
+elseif(ANDROID)
+    target_link_libraries(matrix_audio
+        PRIVATE
+            aaudio
+    )
 endif()

@@ -1,0 +1,31 @@
+{
+  "purpose": "ILLUSTRATIVE TEMPLATE: create a readable inventory crystal icon; replace with actual project intent.",
+  "audience": "ILLUSTRATIVE TEMPLATE: players scanning a compact fantasy inventory.",
+  "context": "ILLUSTRATIVE TEMPLATE: 64-pixel icons in a dense equipment grid, inspected on dark and light backings.",
+  "constraints": ["Preserve the supplied crystal silhouette and transparent outer corners; test at 32 and 64 pixels."],
+  "assumptions": ["No established brand palette was provided; the palette is a documented assumption."],
+  "default_critique": [
+    "Reject a luminous purple gradient whose only rationale is fantasy convention.",
+    "Reject microscopic facets that become noise at inventory scale.",
+    "Reject a decorative frame that competes with the actual pickup silhouette.",
+    "Reject stock sparkle badges that imply a rarity level the game has not defined.",
+    "Reject claims that a working renderer proves the artwork has high visual quality."
+  ],
+  "alternative_critique": ["Flat mineral facets remain generic unless silhouette, lighting plane and pickup context are specific; inspect small-scale separation before selecting."],
+  "references": [],
+  "research_limitations": ["This is a workflow template, not evidence of research. Replace with sources actually inspected or explain real tool limitations."],
+  "asset_strategy": "Author editable vector facets from supplied source; introduce no externally licensed bitmap material.",
+  "directions": [
+    {"id":"mineral", "concept":"Faceted mineral specimen with one dominant silhouette and two lighting planes.", "suitability":"Supports material recognition within a small inventory cell.", "weakness":"May need silhouette differentiation from other gem pickups."},
+    {"id":"stamp", "concept":"Single-color engraved inventory stamp with a cutout crystal contour.", "suitability":"Strong monochrome reproduction and low visual noise.", "weakness":"Material and light information are reduced."},
+    {"id":"relic", "concept":"A worn ceremonial mounting where the socket communicates the gameplay role.", "suitability":"Fits a story-driven equipment system with established lore.", "weakness":"Would invent lore and add clutter without a supporting brief."}
+  ],
+  "selected_direction":"mineral",
+  "selection_reason":"ILLUSTRATIVE: material recognition is more relevant to this pickup than invented lore or monochrome reproduction.",
+  "palette_reason":"ILLUSTRATIVE: restrained ice-blue facets distinguish a cold mineral; inspect actual neighboring assets before adopting.",
+  "typography_reason":"No lettering is needed inside the icon; item names belong in accessible runtime text.",
+  "composition":"Center the crystal with sufficient silhouette clearance; avoid details smaller than two output pixels.",
+  "signature":"One elongated central plane and an asymmetrical facet boundary distinguish this specific crystal.",
+  "technique_justifications":["A limited facet gradient may encode lighting rather than generic decoration; compare with a flat version."],
+  "generator_fit":"ILLUSTRATIVE: use custom SVG or the existing crystal source; fixed character/UI generators are unrelated. Replace this template before real production use."
+}

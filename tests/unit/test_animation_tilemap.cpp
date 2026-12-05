@@ -95,6 +95,24 @@ MATRIX_TEST(tilemap_hex_roundtrip_and_header_deserialization) {
     MATRIX_EXPECT_EQ(restored.getTile(3, 5), std::uint16_t{2});
 }
 
+MATRIX_TEST(tilemap_tileset_grid_and_non_square_atlas_roundtrip) {
+    Matrix::Tilemap::TileMap map(32.0f, 32.0f, Matrix::Tilemap::MapProjection::Orthogonal);
+    map.setTileset("assets/generated/scenes/demo/tiles.png", 16u, 10u);
+    map.registerTile({17, true, false, 1, 6.0f, Matrix::Color::white()});
+    map.setTile(-2, 3, 17);
+
+    const std::string text = map.serializeToText();
+    MATRIX_EXPECT_TRUE(text.find("tileset=assets/generated/scenes/demo/tiles.png") != std::string::npos);
+    MATRIX_EXPECT_TRUE(text.find("tileset_grid=16,10") != std::string::npos);
+
+    Matrix::Tilemap::TileMap loaded;
+    MATRIX_EXPECT_TRUE(loaded.deserializeFromText(text).isOk());
+    MATRIX_EXPECT_EQ(loaded.tilesetPath(), std::string("assets/generated/scenes/demo/tiles.png"));
+    MATRIX_EXPECT_EQ(loaded.tilesetCols(), std::uint32_t{16});
+    MATRIX_EXPECT_EQ(loaded.tilesetRows(), std::uint32_t{10});
+    MATRIX_EXPECT_TRUE(loaded.isSolid(-2, 3));
+}
+
 int main() {
     return MatrixTest::runAll("matrix_unit_animation_tilemap");
 }

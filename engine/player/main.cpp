@@ -4,6 +4,7 @@
 #include "matrix/core/logger.hpp"
 #include "matrix/physics2d/physics2d.hpp"
 #include "matrix/physics3d/physics3d.hpp"
+#include "matrix/platform/android_bridge.hpp"
 #include "matrix/renderer/rhi_device.hpp"
 #include "matrix/renderer2d/camera2d.hpp"
 #include "matrix/renderer2d/renderer2d.hpp"
@@ -11,6 +12,7 @@
 #include "matrix/renderer3d/renderer3d.hpp"
 #include "matrix/scene/scene.hpp"
 #include "matrix/sound/sound_engine.hpp"
+#include "matrix/tilemap/tilemap.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -54,10 +56,12 @@ class StandalonePlayerApp final : public Matrix::IApplication {
 public:
     StandalonePlayerApp(std::vector<std::string> packs,
                         std::string scenePath,
+                        std::string tilesPath,
                         std::filesystem::path baseDir,
                         bool loadSampleFallback)
         : packs_(std::move(packs)),
           scenePath_(std::move(scenePath)),
+          tilesPath_(std::move(tilesPath)),
           baseDir_(std::move(baseDir)),
           loadSampleFallback_(loadSampleFallback) {}
 
@@ -85,6 +89,30 @@ public:
             buildSampleScene();
         }
 
+        if (tilesPath_.empty() && !scenePath_.empty()) {
+            std::filesystem::path companion = std::filesystem::path(scenePath_);
+            companion.replace_extension(".matrixtiles");
+            const std::filesystem::path baseCandidate =
+                !baseDir_.empty() ? (baseDir_ / companion) : companion;
+            if (std::filesystem::exists(companion)) {
+                tilesPath_ = companion.string();
+            } else if (std::filesystem::exists(baseCandidate)) {
+                tilesPath_ = baseCandidate.string();
+            }
+        }
+        if (!tilesPath_.empty()) {
+            auto tileRes = Matrix::AssetVFS::readFile(tilesPath_, 16u * 1024u * 1024u);
+            if (!tileRes && !baseDir_.empty()) {
+                tileRes = Matrix::AssetVFS::readFile((baseDir_ / tilesPath_).string(), 16u * 1024u * 1024u);
+            }
+            if (tileRes) {
+                std::string tileTxt(reinterpret_cast<const char*>(tileRes.value().data()), tileRes.value().size());
+                if (tilemap_.deserializeFromText(tileTxt)) {
+                    hasTilemap_ = true;
+                }
+            }
+        }
+
         physics_ = Matrix::Physics2D::createPhysicsWorld2D();
         physics3d_ = Matrix::Physics3D::createPhysicsWorld3D();
         rebuildPhysics();
@@ -110,6 +138,15 @@ public:
         auto initRes = renderer_->initialize();
         if (!initRes) {
             return initRes;
+        }
+        if (hasTilemap_ && !tilemap_.tilesetPath().empty()) {
+            auto texRes = renderer_->loadTextureFromFile(tilemap_.tilesetPath());
+            if ((!texRes || !texRes.value().isValid()) && !baseDir_.empty()) {
+                texRes = renderer_->loadTextureFromFile((baseDir_ / tilemap_.tilesetPath()).string());
+            }
+            if (texRes && texRes.value().isValid()) {
+                tilemapTileset_ = texRes.value();
+            }
         }
         renderer3d_ = std::make_unique<Matrix::Renderer3D>(*rhi_);
         auto initRes3 = renderer3d_->initialize();
@@ -162,6 +199,7 @@ public:
     }
 
     void onUpdate(Matrix::Engine& engine, double dt) override {
+        elapsedSeconds_ += dt;
         scene_.updateAnimations(static_cast<float>(dt));
         scene_.updateAudio(sound_, static_cast<float>(dt));
         if (engine.input().isActionPressed("Quit")) {
@@ -203,6 +241,10 @@ public:
             }
         }
         renderer_->beginScene(camera_, Matrix::SortMode::LayerAndTexture);
+        if (hasTilemap_) {
+            tilemap_.render(*renderer_, camera_, tilemapTileset_,
+                            tilemap_.tilesetCols(), elapsedSeconds_, -10, tilemap_.tilesetRows());
+        }
         scene_.render(*renderer_);
         (void)renderer_->endScene();
     }
@@ -210,6 +252,10 @@ public:
     void onShutdown(Matrix::Engine& /*engine*/) noexcept override {
         scene_.clearTextureCache();
         scene_.clearCache3D();
+        if (renderer_) {
+            renderer_->destroyTexture(tilemapTileset_);
+        }
+        tilemapTileset_ = {};
         if (renderer3d_) {
             renderer3d_->shutdown();
             renderer3d_.reset();
@@ -298,10 +344,15 @@ private:
 
     std::vector<std::string> packs_;
     std::string scenePath_;
+    std::string tilesPath_;
     std::filesystem::path baseDir_;
     bool loadSampleFallback_ = false;
+    bool hasTilemap_ = false;
+    double elapsedSeconds_ = 0.0;
 
     Matrix::Scene scene_{"PlayerScene"};
+    Matrix::Tilemap::TileMap tilemap_{32.0f, 32.0f, Matrix::Tilemap::MapProjection::Orthogonal};
+    Matrix::Texture2D tilemapTileset_{};
     std::unique_ptr<Matrix::Physics2D::IPhysicsWorld2D> physics_;
     std::unique_ptr<Matrix::Physics3D::IPhysicsWorld3D> physics3d_;
     Matrix::Sound::SoundEngine sound_;
@@ -319,6 +370,7 @@ int main(int argc, char** argv) {
     std::uint64_t maxFrames = 0;
     std::string projectPath;
     std::string scenePath;
+    std::string tilesPath;
     std::vector<std::string> packs;
     bool sample = false;
 
@@ -336,6 +388,8 @@ int main(int argc, char** argv) {
             projectPath = argv[++i];
         } else if (std::strcmp(argv[i], "--scene") == 0 && (i + 1) < argc) {
             scenePath = argv[++i];
+        } else if (std::strcmp(argv[i], "--tiles") == 0 && (i + 1) < argc) {
+            tilesPath = argv[++i];
         } else if (std::strcmp(argv[i], "--pack") == 0 && (i + 1) < argc) {
             packs.emplace_back(argv[++i]);
         }
@@ -356,8 +410,19 @@ int main(int argc, char** argv) {
             packs.push_back(autoPack.string());
         }
     }
+#if defined(__ANDROID__)
+    if (packs.empty() && Matrix::AssetVFS::exists("game.matrixpack")) {
+        packs.push_back("game.matrixpack");
+    }
+    if (scenePath.empty() && Matrix::AssetVFS::exists("scenes/main.matrixscene")) {
+        scenePath = "scenes/main.matrixscene";
+    }
+    if (tilesPath.empty() && Matrix::AssetVFS::exists("scenes/tiles.matrixtiles")) {
+        tilesPath = "scenes/tiles.matrixtiles";
+    }
+#endif
 
-    StandalonePlayerApp app(std::move(packs), std::move(scenePath), launchCfg.projectDir, sample);
+    StandalonePlayerApp app(std::move(packs), std::move(scenePath), std::move(tilesPath), launchCfg.projectDir, sample);
     Matrix::EngineConfig cfg;
     cfg.appName = launchCfg.name;
     cfg.window.title = "CREST Player [Matrix 2D/3D] - " + launchCfg.name;
@@ -381,3 +446,5 @@ int main(int argc, char** argv) {
     engine.shutdown();
     return 0;
 }
+
+MATRIX_DEFINE_ANDROID_MAIN(main)

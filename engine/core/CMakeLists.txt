@@ -17,3 +17,7 @@ target_link_libraries(matrix_core
     PUBLIC
         matrix_build_options
 )
+
+if(ANDROID)
+    target_link_libraries(matrix_core PRIVATE log)
+endif()

@@ -7,6 +7,7 @@ const char* backendKindName(BackendKind kind) noexcept {
     case BackendKind::Auto: return "Auto";
     case BackendKind::Direct3D12: return "Direct3D12";
     case BackendKind::Null: return "Null";
+    case BackendKind::OpenGLES3: return "OpenGLES3";
     }
     return "Unknown";
 }

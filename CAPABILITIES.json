@@ -1,0 +1,148 @@
+{
+  "name": "AssetEngine",
+  "version": "0.1.0",
+  "distribution": "Agent Kit",
+  "entrypoint": "START_HERE.md",
+  "agent_instructions": "AGENTS.md",
+  "protocol": "policies/UNSLOP.md",
+  "schema_catalog": "tool-schemas.json",
+  "runtime": {
+    "bundled": "bin/windows-x64/assetengine.exe",
+    "target": "x86_64-pc-windows-msvc",
+    "profile": "debug",
+    "rust_required_to_run": false,
+    "network_required_to_run": false,
+    "other_platforms": "Build source: cargo build --release --locked (stable Rust edition 2024 + C compiler).",
+    "dependencies_vendored": false,
+    "build_network": "Cargo cache or network required.",
+    "optional_wrapper": "agent.py (Python >=3.10; standard library only)",
+    "gui": false,
+    "stdio_mcp_protocol": "2025-11-25",
+    "cli": true,
+    "mcp_methods": [
+      "initialize",
+      "notifications/initialized",
+      "ping",
+      "tools/list",
+      "tools/call"
+    ],
+    "tool_count": 35
+  },
+  "tools_by_family": {
+    "design": [
+      "assetengine_design_protocol",
+      "assetengine_design_commit",
+      "assetengine_design_direction",
+      "assetengine_design_review"
+    ],
+    "asset": [
+      "assetengine_asset_preview",
+      "assetengine_asset_create",
+      "assetengine_asset_modify",
+      "assetengine_asset_read",
+      "assetengine_asset_inspect",
+      "assetengine_asset_render",
+      "assetengine_asset_validate",
+      "assetengine_asset_export",
+      "assetengine_asset_history",
+      "assetengine_asset_compare",
+      "assetengine_asset_rollback"
+    ],
+    "ui": [
+      "assetengine_ui_catalog",
+      "assetengine_ui_generate"
+    ],
+    "scene": [
+      "assetengine_scene_catalog",
+      "assetengine_scene_generate",
+      "assetengine_scene_read",
+      "assetengine_scene_render",
+      "assetengine_scene_path",
+      "assetengine_scene_atlas"
+    ],
+    "combat": [
+      "assetengine_combat_catalog",
+      "assetengine_combat_simulate",
+      "assetengine_combat_read",
+      "assetengine_combat_frame",
+      "assetengine_combat_assets"
+    ],
+    "sprites": [
+      "assetengine_sprites_generate"
+    ],
+    "job": [
+      "assetengine_job_submit",
+      "assetengine_job_status",
+      "assetengine_job_cancel",
+      "assetengine_job_list"
+    ],
+    "project": [
+      "assetengine_project_create",
+      "assetengine_project_open"
+    ]
+  },
+  "implemented": [
+    "Restricted static SVG authoring, deterministic validation, PNG rendering and SVG/PNG export.",
+    "SQLite projects, immutable revisions, SHA-256 provenance, expected-revision conflict guards, comparison and rollback.",
+    "Five procedural fantasy characters: knight, elf_ranger, fire_mage, dwarf_guardian, orc_rogue; 8x4 sheets, one facing.",
+    "Native weapon, effect and motion atlases with structured frame metadata.",
+    "Deterministic bounded local 2D team combat, scripted/controller actions, replay, frame, GIF and offline HTML output.",
+    "Seeded top_down and side_view scenes; forest/desert/snow/volcanic; layers, tiles, props, collision metadata; top-down BFS.",
+    "RELAY shooter UI components, states, catalog and tokens; embedded Rajdhani text converted to paths; no_text skins.",
+    "Durable queued jobs and supervised child workers with limits, cancellation and revision pinning.",
+    "Strict UNSLOP direction commitment, preview evidence and revision-specific review gates for final export."
+  ],
+  "unsupported": [
+    "Built-in language-model or image-model inference; API keys/model routing are supplied by the calling agent.",
+    "Arbitrary 3D modeling, arbitrary painterly styles or universal generation from natural language alone.",
+    "Live GUI editor, remote HTTP/REST service, network multiplayer or network collaboration.",
+    "Side-view platformer physics navigation, arbitrary animation rigs or full game runtime integration.",
+    "SVG text/image/use/script/style, external resources and executable SVG.",
+    "Hostile-code security sandbox or independent verification of subjective art quality/research truth."
+  ],
+  "calling_agent_needs": [
+    "Filesystem read/process execution",
+    "Writable project folder",
+    "Image viewer for actual visual review",
+    "Research tools when the task requires research; disclose real limits"
+  ],
+  "path_contract": {
+    "resolve_distribution_paths": "relative to this folder, never current directory",
+    "default_wrapper_project_root": "work/default",
+    "recommended": "Explicit --root <WRITABLE_PROJECT>",
+    "artifact_paths": "Absolute local filesystem paths from tool responses; preserve hash, revision and quality_state.",
+    "distribution_relocatable": true,
+    "existing_reviewed_project_relocatable": false,
+    "project_relocation": "Absolute preview evidence may be stale; render new evidence and re-review."
+  },
+  "quality_contract": {
+    "draft": "DRAFT_NOT_APPROVED",
+    "eligible_final": "REVIEWED",
+    "warning": "REVIEWED means recorded review eligibility, not objective artistic certification.",
+    "no_automatic_positive_reviews": true,
+    "design_brief_schema": "schemas/design-brief.schema.json",
+    "review_schema": "schemas/design-review.schema.json"
+  },
+  "job_contract": {
+    "one_shot_cli": "Submission is queued; run agent.py --root <PROJECT> work.",
+    "mcp": "Keep the MCP host/EngineClient alive while polling background jobs.",
+    "closing_host": "Stops its supervisor; never equate submitted with completed."
+  },
+  "distribution_contents": [
+    "Full workspace source and Cargo.lock",
+    "Windows x64 executable",
+    "All source tests and example inputs",
+    "CLI/MCP documentation and exact live tool schemas",
+    "Complete user-supplied UNSLOP policy",
+    "Portable runner, persistent MCP client and integration verifier",
+    "Bundled font and third-party notices",
+    "SHA-256 file manifest"
+  ],
+  "distribution_excludes": [
+    "Build caches",
+    "Personal project databases",
+    "Historical generated output folders",
+    ".git internals",
+    "Secrets"
+  ]
+}

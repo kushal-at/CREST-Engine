@@ -1,5 +1,6 @@
 #include "matrix/scripting/scripting.hpp"
 
+#include <cmath>
 #include <cstdlib>
 #include <sstream>
 
@@ -66,7 +67,12 @@ Result<void> ScriptVM::execute(Scene& scene,
         return lines_.size();
     };
 
-    auto execRange = [&](auto& self, std::size_t start, std::size_t end) -> Result<void> {
+    constexpr std::uint32_t kMaxNestingDepth = 32;
+    auto execRange = [&](auto& self, std::size_t start, std::size_t end, std::uint32_t depth) -> Result<void> {
+        if (depth > kMaxNestingDepth) {
+            return Result<void>::err(ErrorCode::InvalidState,
+                                     "ScriptVM maximum nesting depth exceeded");
+        }
         for (std::size_t i = start; i < end; ++i) {
             if (++budget > maxInstructionsPerRun) {
                 return Result<void>::err(ErrorCode::InvalidState,
@@ -91,9 +97,20 @@ Result<void> ScriptVM::execute(Scene& scene,
                     return Result<void>::err(ErrorCode::InvalidArgument, "Unclosed repeat block");
                 }
                 const double rawCount = evalAtom(countTok, vars_);
+                if (!std::isfinite(rawCount)) {
+                    return Result<void>::err(ErrorCode::InvalidArgument, "Non-finite repeat count");
+                }
+                if (rawCount > static_cast<double>(maxInstructionsPerRun)) {
+                    return Result<void>::err(ErrorCode::InvalidState,
+                                             "ScriptVM sandbox instruction budget exceeded");
+                }
                 const std::int64_t count = rawCount > 0.0 ? static_cast<std::int64_t>(rawCount) : 0;
                 for (std::int64_t iter = 0; iter < count; ++iter) {
-                    auto sub = self(self, openIdx + 1, closeIdx);
+                    if (++budget > maxInstructionsPerRun) {
+                        return Result<void>::err(ErrorCode::InvalidState,
+                                                 "ScriptVM sandbox instruction budget exceeded");
+                    }
+                    auto sub = self(self, openIdx + 1, closeIdx, depth + 1u);
                     if (!sub.isOk()) {
                         return sub;
                     }
@@ -136,7 +153,7 @@ Result<void> ScriptVM::execute(Scene& scene,
         return Result<void>::ok();
     };
 
-    auto res = execRange(execRange, 0, lines_.size());
+    auto res = execRange(execRange, 0, lines_.size(), 0u);
     if (!res.isOk()) {
         return res;
     }

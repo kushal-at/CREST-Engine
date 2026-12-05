@@ -2,7 +2,7 @@
 
 namespace Matrix {
 
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__ANDROID__)
 Result<std::unique_ptr<IPlatform>> createNativePlatform();
 #endif
 
@@ -10,7 +10,7 @@ Result<std::unique_ptr<IPlatform>> createPlatform(bool headless) {
     if (headless) {
         return Result<std::unique_ptr<IPlatform>>::ok(std::make_unique<HeadlessPlatform>());
     }
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__ANDROID__)
     return createNativePlatform();
 #else
     return Result<std::unique_ptr<IPlatform>>::err(

@@ -43,6 +43,30 @@
       }
     },
     {
+      "name": "win-msvc-x86-release",
+      "displayName": "Windows x86 MSVC (Ninja, Release)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/win-msvc-x86-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "MATRIX_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
+      "name": "win-msvc-arm64-release",
+      "displayName": "Windows ARM64 MSVC (Ninja, Release)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/win-msvc-arm64-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "MATRIX_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
       "name": "linux-clang-debug",
       "displayName": "Linux x64 Clang (Ninja, Debug + ASan/UBSan)",
       "generator": "Ninja",
@@ -53,6 +77,80 @@
         "CMAKE_CXX_COMPILER": "clang++",
         "MATRIX_ENABLE_ASAN": "ON",
         "MATRIX_ENABLE_UBSAN": "ON"
+      }
+    },
+    {
+      "name": "linux-clang-release",
+      "displayName": "Linux x64 Clang (Ninja, Release)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux-clang-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "MATRIX_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
+      "name": "linux-arm64-release",
+      "displayName": "Linux ARM64 GCC Cross (Ninja, Release)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux-arm64-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_SYSTEM_NAME": "Linux",
+        "CMAKE_SYSTEM_PROCESSOR": "aarch64",
+        "CMAKE_C_COMPILER": "aarch64-linux-gnu-gcc",
+        "CMAKE_CXX_COMPILER": "aarch64-linux-gnu-g++",
+        "MATRIX_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
+      "name": "android-arm64-release",
+      "displayName": "Android arm64-v8a NDK (Ninja, Release)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/android-arm64-release",
+      "toolchainFile": "$env{ANDROID_NDK}/build/cmake/android.toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ANDROID_ABI": "arm64-v8a",
+        "ANDROID_PLATFORM": "android-26",
+        "ANDROID_STL": "c++_shared",
+        "MATRIX_BUILD_TESTS": "OFF",
+        "MATRIX_BUILD_BENCHMARKS": "OFF",
+        "MATRIX_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
+      "name": "android-arm64-debug",
+      "displayName": "Android arm64-v8a NDK (Ninja, Debug)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/android-arm64-debug",
+      "toolchainFile": "$env{ANDROID_NDK}/build/cmake/android.toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ANDROID_ABI": "arm64-v8a",
+        "ANDROID_PLATFORM": "android-26",
+        "ANDROID_STL": "c++_shared",
+        "MATRIX_BUILD_TESTS": "OFF",
+        "MATRIX_BUILD_BENCHMARKS": "OFF",
+        "MATRIX_WARNINGS_AS_ERRORS": "ON"
+      }
+    },
+    {
+      "name": "android-x86_64-debug",
+      "displayName": "Android x86_64 Emulator NDK (Ninja, Debug)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/android-x86_64-debug",
+      "toolchainFile": "$env{ANDROID_NDK}/build/cmake/android.toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ANDROID_ABI": "x86_64",
+        "ANDROID_PLATFORM": "android-26",
+        "ANDROID_STL": "c++_shared",
+        "MATRIX_BUILD_TESTS": "OFF",
+        "MATRIX_BUILD_BENCHMARKS": "OFF",
+        "MATRIX_WARNINGS_AS_ERRORS": "ON"
       }
     }
   ],
@@ -68,6 +166,34 @@
     {
       "name": "win-msvc-release",
       "configurePreset": "win-msvc-release"
+    },
+    {
+      "name": "win-msvc-x86-release",
+      "configurePreset": "win-msvc-x86-release"
+    },
+    {
+      "name": "win-msvc-arm64-release",
+      "configurePreset": "win-msvc-arm64-release"
+    },
+    {
+      "name": "linux-clang-release",
+      "configurePreset": "linux-clang-release"
+    },
+    {
+      "name": "linux-arm64-release",
+      "configurePreset": "linux-arm64-release"
+    },
+    {
+      "name": "android-arm64-release",
+      "configurePreset": "android-arm64-release"
+    },
+    {
+      "name": "android-arm64-debug",
+      "configurePreset": "android-arm64-debug"
+    },
+    {
+      "name": "android-x86_64-debug",
+      "configurePreset": "android-x86_64-debug"
     }
   ],
   "testPresets": [

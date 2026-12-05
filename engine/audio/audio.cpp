@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <mutex>
 #include <thread>
 
 #if defined(_WIN32)
@@ -16,19 +17,24 @@
 #include <mmdeviceapi.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <wrl/client.h>
+#elif defined(__ANDROID__)
+#include <aaudio/AAudio.h>
+#include <chrono>
 #endif
 
 namespace Matrix::Audio {
 
 namespace {
 
-constexpr std::uint32_t kCommandQueueSize = 256;
+constexpr std::uint32_t kCommandQueueSize = 512;
 constexpr std::uint32_t kReverbDelaySamples = 4800; // ~100ms @ 48kHz
 
 enum class AudioCmdType : std::uint8_t {
     Play = 0,
     StopVoice = 1,
-    StopAll = 2
+    StopAll = 2,
+    UpdateVoice = 3,
+    UpdateSpatial3D = 4
 };
 
 struct AudioCommand {
@@ -69,6 +75,7 @@ struct AudioEngine::Impl {
 
     std::array<SoundClip, kMaxClips> clips;
     std::atomic<std::uint32_t> clipCount{0};
+    std::mutex clipRegMutex;
 
     std::array<VoiceSlot, kMaxVoices> voices;
     std::array<std::atomic<bool>, kMaxVoices> slotBusyHints{};
@@ -98,6 +105,10 @@ struct AudioEngine::Impl {
 
     std::atomic<bool> audioThreadRunning{false};
     std::thread audioThread;
+
+    std::atomic<AudioEngine::StereoStreamCallback> streamCallback{nullptr};
+    std::atomic<void*> streamUserData{nullptr};
+    std::atomic<bool> streamInFlight{false};
 
     Impl() {
         for (auto& v : busVolumes) {
@@ -141,6 +152,23 @@ struct AudioEngine::Impl {
                 if (v.active && v.generation == cmd.voiceGen) {
                     v.active = false;
                     slotBusyHints[cmd.voiceSlot].store(false, std::memory_order_relaxed);
+                }
+            } else if (cmd.type == AudioCmdType::UpdateVoice) {
+                auto& v = voices[cmd.voiceSlot];
+                if (v.active && v.generation == cmd.voiceGen) {
+                    v.params.pitch = cmd.params.pitch;
+                    v.params.volume = cmd.params.volume;
+                    if (cmd.params.lowPassAlpha >= 0.0f) {
+                        v.params.lowPassAlpha = cmd.params.lowPassAlpha;
+                    }
+                }
+            } else if (cmd.type == AudioCmdType::UpdateSpatial3D) {
+                auto& v = voices[cmd.voiceSlot];
+                if (v.active && v.generation == cmd.voiceGen) {
+                    v.params.spatial3D = true;
+                    v.params.position3D = cmd.params.position3D;
+                    v.params.pitch = cmd.params.pitch;
+                    v.params.volume = cmd.params.volume;
                 }
             } else if (cmd.type == AudioCmdType::StopAll) {
                 for (std::uint32_t s = 0; s < kMaxVoices; ++s) {
@@ -270,6 +298,16 @@ struct AudioEngine::Impl {
             }
         }
 
+        // Invoke optional custom real-time DSP stream (lock-free, zero allocation)
+        if (auto* cb = streamCallback.load(std::memory_order_acquire)) {
+            streamInFlight.store(true, std::memory_order_seq_cst);
+            if (auto* cbActive = streamCallback.load(std::memory_order_acquire)) {
+                cbActive(outStereo, frameCount, outputSampleRate,
+                         streamUserData.load(std::memory_order_relaxed));
+            }
+            streamInFlight.store(false, std::memory_order_release);
+        }
+
         // Optional simple stereo feedback reverb + soft limiter
         for (std::uint32_t f = 0; f < frameCount; ++f) {
             float l = outStereo[f * 2u + 0u];
@@ -350,22 +388,29 @@ struct AudioEngine::Impl {
         while (audioThreadRunning.load(std::memory_order_acquire)) {
             if (hardwareActive && renderClient && audioClient) {
                 UINT32 padding = 0;
-                if (SUCCEEDED(audioClient->GetCurrentPadding(&padding))) {
-                    if (padding == 0) {
-                        underruns.fetch_add(1, std::memory_order_relaxed);
-                    }
-                    const UINT32 avail = (bufferFrames > padding) ? (bufferFrames - padding) : 0u;
-                    if (avail > 0) {
-                        BYTE* pData = nullptr;
-                        if (SUCCEEDED(renderClient->GetBuffer(avail, &pData)) && pData != nullptr) {
-                            mix(reinterpret_cast<float*>(pData), avail);
-                            renderClient->ReleaseBuffer(avail, 0);
-                        }
+                const HRESULT padHr = audioClient->GetCurrentPadding(&padding);
+                if (FAILED(padHr)) {
+                    MATRIX_LOG_WARN("Audio", "WASAPI device invalidated or unavailable; switching to silent loop");
+                    hardwareActive = false;
+                    renderClient.Reset();
+                    audioClient.Reset();
+                    Sleep(50);
+                    continue;
+                }
+                if (padding == 0) {
+                    underruns.fetch_add(1, std::memory_order_relaxed);
+                }
+                const UINT32 avail = (bufferFrames > padding) ? (bufferFrames - padding) : 0u;
+                if (avail > 0) {
+                    BYTE* pData = nullptr;
+                    if (SUCCEEDED(renderClient->GetBuffer(avail, &pData)) && pData != nullptr) {
+                        mix(reinterpret_cast<float*>(pData), avail);
+                        (void)renderClient->ReleaseBuffer(avail, 0);
                     }
                 }
-                Sleep(5);
+                Sleep(4);
             } else {
-                Sleep(10);
+                Sleep(20);
             }
         }
 
@@ -376,6 +421,89 @@ struct AudioEngine::Impl {
         if (needUninit) {
             CoUninitialize();
         }
+    }
+#elif defined(__ANDROID__)
+    std::atomic<bool> aaudioDisconnected{false};
+
+    static aaudio_data_callback_result_t aaudioDataCallback(
+        AAudioStream* /*stream*/, void* userData, void* audioData, int32_t numFrames) {
+        auto* self = static_cast<Impl*>(userData);
+        if (self == nullptr || audioData == nullptr || numFrames <= 0) {
+            return AAUDIO_CALLBACK_RESULT_CONTINUE;
+        }
+        self->mix(static_cast<float*>(audioData), static_cast<std::uint32_t>(numFrames));
+        return AAUDIO_CALLBACK_RESULT_CONTINUE;
+    }
+
+    static void aaudioErrorCallback(
+        AAudioStream* /*stream*/, void* userData, aaudio_result_t error) {
+        auto* self = static_cast<Impl*>(userData);
+        if (self != nullptr && error == AAUDIO_ERROR_DISCONNECTED) {
+            self->aaudioDisconnected.store(true, std::memory_order_release);
+        }
+    }
+
+    AAudioStream* openAAudioStream() noexcept {
+        AAudioStreamBuilder* builder = nullptr;
+        if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK || builder == nullptr) {
+            return nullptr;
+        }
+        AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
+        AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
+        AAudioStreamBuilder_setChannelCount(builder, 2);
+        AAudioStreamBuilder_setSampleRate(builder, 48000);
+        AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+        AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
+        AAudioStreamBuilder_setDataCallback(builder, &Impl::aaudioDataCallback, this);
+        AAudioStreamBuilder_setErrorCallback(builder, &Impl::aaudioErrorCallback, this);
+
+        AAudioStream* stream = nullptr;
+        const aaudio_result_t openRes = AAudioStreamBuilder_openStream(builder, &stream);
+        AAudioStreamBuilder_delete(builder);
+        if (openRes != AAUDIO_OK || stream == nullptr) {
+            return nullptr;
+        }
+
+        const int32_t rate = AAudioStream_getSampleRate(stream);
+        if (rate > 0) {
+            outputSampleRate = static_cast<std::uint32_t>(rate);
+        }
+        if (AAudioStream_requestStart(stream) != AAUDIO_OK) {
+            AAudioStream_close(stream);
+            return nullptr;
+        }
+        return stream;
+    }
+
+    void aaudioThreadMain() {
+        AAudioStream* stream = openAAudioStream();
+        hardwareActive = (stream != nullptr);
+        if (hardwareActive) {
+            MATRIX_LOG_INFO("Audio", "Initialized Android AAudio low-latency stereo output");
+        } else {
+            MATRIX_LOG_WARN("Audio", "AAudio stream unavailable; running silent mixer fallback");
+        }
+
+        while (audioThreadRunning.load(std::memory_order_acquire)) {
+            if (aaudioDisconnected.exchange(false, std::memory_order_acq_rel)) {
+                if (stream != nullptr) {
+                    AAudioStream_requestStop(stream);
+                    AAudioStream_close(stream);
+                    stream = nullptr;
+                }
+                hardwareActive = false;
+                stream = openAAudioStream();
+                hardwareActive = (stream != nullptr);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+
+        if (stream != nullptr) {
+            AAudioStream_requestStop(stream);
+            AAudioStream_close(stream);
+            stream = nullptr;
+        }
+        hardwareActive = false;
     }
 #endif
 };
@@ -396,6 +524,14 @@ Result<void> AudioEngine::initialize(bool headless, const std::string& preferred
         impl_->audioThreadRunning.store(true, std::memory_order_release);
         impl_->audioThread = std::thread([this, preferredDeviceId]() {
             impl_->wasapiThreadMain(preferredDeviceId);
+        });
+    }
+#elif defined(__ANDROID__)
+    (void)preferredDeviceId;
+    if (!headless) {
+        impl_->audioThreadRunning.store(true, std::memory_order_release);
+        impl_->audioThread = std::thread([this]() {
+            impl_->aaudioThreadMain();
         });
     }
 #else
@@ -450,6 +586,8 @@ std::vector<AudioDeviceInfo> AudioEngine::enumerateOutputDevices() const {
     if (needUninit) {
         CoUninitialize();
     }
+#elif defined(__ANDROID__)
+    out.push_back(AudioDeviceInfo{"aaudio_default", "Android AAudio Low-Latency Output", true});
 #endif
     if (out.empty()) {
         out.push_back(AudioDeviceInfo{"null", "Null Audio Device", true});
@@ -458,6 +596,10 @@ std::vector<AudioDeviceInfo> AudioEngine::enumerateOutputDevices() const {
 }
 
 SoundHandle AudioEngine::registerClip(SoundClip clip) {
+    if (clip.sampleRate == 0u || clip.channels == 0u || clip.samples.empty()) {
+        return SoundHandle{0};
+    }
+    std::lock_guard<std::mutex> lock(impl_->clipRegMutex);
     const std::uint32_t idx = impl_->clipCount.load(std::memory_order_relaxed);
     if (idx >= Impl::kMaxClips) {
         return SoundHandle{0};
@@ -507,10 +649,16 @@ Result<SoundHandle> AudioEngine::loadWavFile(const std::string& path) {
         pos += 8 + chunkSize + (chunkSize & 1u);
     }
 
-    if (dataOffset == 0 || (channels != 1 && channels != 2) ||
+    if (dataOffset == 0 || sampleRate == 0u || sampleRate > 384000u ||
+        (channels != 1 && channels != 2) ||
         !((audioFmt == 1 && bitsPerSample == 16) || (audioFmt == 3 && bitsPerSample == 32))) {
         return Result<SoundHandle>::err(ErrorCode::NotSupported,
-                                      "Only PCM16 or Float32 mono/stereo WAV supported");
+                                      "Only valid PCM16 or Float32 mono/stereo WAV supported");
+    }
+
+    const std::uint32_t frameBytes = static_cast<std::uint32_t>(bitsPerSample / 8u) * channels;
+    if (frameBytes == 0u || dataSize < frameBytes || dataOffset + dataSize > bytes.size()) {
+        return Result<SoundHandle>::err(ErrorCode::IoFailure, "Truncated or empty WAV data chunk");
     }
 
     SoundClip clip;
@@ -580,8 +728,46 @@ VoiceHandle AudioEngine::play(SoundHandle sound, const PlayParams& params) {
     cmd.voiceSlot = slot;
     cmd.voiceGen = gen;
     cmd.params = params;
-    (void)impl_->pushCommand(cmd);
+    if (!impl_->pushCommand(cmd)) {
+        impl_->slotBusyHints[slot].store(false, std::memory_order_release);
+        return {};
+    }
     return VoiceHandle{slot, gen};
+}
+
+void AudioEngine::updateVoice(VoiceHandle voice,
+                              float pitch,
+                              float volume,
+                              float lowPassAlpha) noexcept {
+    if (!voice.isValid() || voice.slot >= kMaxVoices) {
+        return;
+    }
+    AudioCommand cmd;
+    cmd.type = AudioCmdType::UpdateVoice;
+    cmd.voiceSlot = voice.slot;
+    cmd.voiceGen = voice.generation;
+    cmd.params.pitch = std::clamp(pitch, 0.05f, 8.0f);
+    cmd.params.volume = std::clamp(volume, 0.0f, 4.0f);
+    cmd.params.lowPassAlpha = (lowPassAlpha >= 0.0f) ? std::clamp(lowPassAlpha, 0.01f, 1.0f) : -1.0f;
+    (void)impl_->pushCommand(cmd);
+}
+
+void AudioEngine::updateVoiceSpatial3D(VoiceHandle voice,
+                                       Vec3 position3D,
+                                       float pitch,
+                                       float volume) noexcept {
+    if (!voice.isValid() || voice.slot >= kMaxVoices) {
+        return;
+    }
+    AudioCommand cmd;
+    cmd.type = AudioCmdType::UpdateSpatial3D;
+    cmd.voiceSlot = voice.slot;
+    cmd.voiceGen = voice.generation;
+    cmd.params.spatial3D = true;
+    cmd.params.position3D = position3D;
+    cmd.params.pitch = std::clamp(pitch, 0.05f, 8.0f);
+    cmd.params.volume = std::clamp(volume, 0.0f, 4.0f);
+    (void)impl_->pushCommand(cmd);
 }
 
 void AudioEngine::stopVoice(VoiceHandle voice) noexcept {
@@ -633,6 +819,19 @@ void AudioEngine::setListener3D(Vec3 pos, Vec3 forward, Vec3 up) noexcept {
     impl_->listenerRightX.store(right.x, std::memory_order_relaxed);
     impl_->listenerRightY.store(right.y, std::memory_order_relaxed);
     impl_->listenerRightZ.store(right.z, std::memory_order_relaxed);
+}
+
+void AudioEngine::setStreamCallback(StereoStreamCallback callback, void* userData) noexcept {
+    if (callback == nullptr) {
+        impl_->streamCallback.store(nullptr, std::memory_order_seq_cst);
+        while (impl_->streamInFlight.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        impl_->streamUserData.store(nullptr, std::memory_order_release);
+    } else {
+        impl_->streamUserData.store(userData, std::memory_order_release);
+        impl_->streamCallback.store(callback, std::memory_order_seq_cst);
+    }
 }
 
 void AudioEngine::mixStereoFrames(float* outInterleavedStereo, std::uint32_t frameCount) noexcept {

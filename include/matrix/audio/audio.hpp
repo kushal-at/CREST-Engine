@@ -90,6 +90,14 @@ public:
                                          bool squareWave = false);
 
     VoiceHandle play(SoundHandle sound, const PlayParams& params = {});
+    void updateVoice(VoiceHandle voice,
+                     float pitch,
+                     float volume,
+                     float lowPassAlpha = -1.0f) noexcept;
+    void updateVoiceSpatial3D(VoiceHandle voice,
+                              Vec3 position3D,
+                              float pitch,
+                              float volume) noexcept;
     void stopVoice(VoiceHandle voice) noexcept;
     void stopAll() noexcept;
 
@@ -100,6 +108,13 @@ public:
     void setListener3D(Vec3 pos,
                        Vec3 forward = {0.0f, 0.0f, 1.0f},
                        Vec3 up = {0.0f, 1.0f, 0.0f}) noexcept;
+
+    using StereoStreamCallback = void (*)(float* outInterleavedStereo,
+                                          std::uint32_t frameCount,
+                                          std::uint32_t sampleRate,
+                                          void* userData) noexcept;
+    /// Installs or clears a lock-free real-time stereo DSP stream callback mixed before reverb/limiting.
+    void setStreamCallback(StereoStreamCallback callback, void* userData = nullptr) noexcept;
 
     /// Directly mixes `frameCount` stereo frames (for headless verification and WASAPI feed).
     /// Lock-free and allocation-free.

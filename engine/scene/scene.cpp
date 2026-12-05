@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -97,6 +98,17 @@ bool parseQuotedAfter(std::string_view line, std::size_t quoteStart, std::string
         ++i;
     }
     return false;
+}
+
+std::size_t findAttributeKey(std::string_view text, std::string_view key) {
+    std::size_t pos = 0;
+    while ((pos = text.find(key, pos)) != std::string_view::npos) {
+        if (pos == 0 || text[pos - 1] == ' ' || text[pos - 1] == '\t') {
+            return pos;
+        }
+        ++pos;
+    }
+    return std::string_view::npos;
 }
 
 } // namespace
@@ -380,24 +392,16 @@ void Scene::updateTransform3DRecursive(ECS::EntityId entity, const ECS::Transfor
 }
 
 void Scene::updateTransforms() {
-    std::vector<ECS::EntityId> roots2d;
-    world_.each<ECS::Transform2D, ECS::Hierarchy>(
-        [&](ECS::EntityId e, const ECS::Transform2D&, const ECS::Hierarchy& h) {
-            if (h.parent.isNull()) {
-                roots2d.push_back(e);
-            }
-        });
-    for (ECS::EntityId r : roots2d) {
-        updateTransformRecursive(r, nullptr);
-    }
-
-    std::vector<ECS::EntityId> roots3d;
+    transformRootsScratch_.clear();
     world_.each<ECS::Hierarchy>([&](ECS::EntityId e, const ECS::Hierarchy& h) {
         if (h.parent.isNull()) {
-            roots3d.push_back(e);
+            transformRootsScratch_.push_back(e);
         }
     });
-    for (ECS::EntityId r : roots3d) {
+    for (ECS::EntityId r : transformRootsScratch_) {
+        if (world_.tryGet<ECS::Transform2D>(r) != nullptr) {
+            updateTransformRecursive(r, nullptr);
+        }
         updateTransform3DRecursive(r, nullptr);
     }
 }
@@ -496,6 +500,24 @@ void Scene::updateAudio(Sound::SoundEngine& soundEngine, float dtSeconds) {
                     src.activeVoiceGen = 0u;
                     src.playing = false;
                 }
+            } else if (src.activeVoiceGen != 0u && src.spatial) {
+                if (const auto* tr3 = world_.tryGet<ECS::Transform3D>(e)) {
+                    soundEngine.updateVoiceSpatial3D(
+                        {src.activeVoiceSlot, src.activeVoiceGen},
+                        tr3->worldPosition,
+                        src.pitch,
+                        src.volume);
+                } else {
+                    soundEngine.mixer().updateVoice(
+                        {src.activeVoiceSlot, src.activeVoiceGen},
+                        src.pitch,
+                        src.volume);
+                }
+            } else if (src.activeVoiceGen != 0u) {
+                soundEngine.mixer().updateVoice(
+                    {src.activeVoiceSlot, src.activeVoiceGen},
+                    src.pitch,
+                    src.volume);
             }
         });
 }
@@ -577,6 +599,7 @@ void Scene::render3D(Renderer3D& renderer) {
                         CachedGlbAsset3D asset;
                         asset.skeleton = std::move(rigRes.value().skeleton);
                         asset.animations = std::move(rigRes.value().animations);
+                        const std::filesystem::path glbDir = std::filesystem::path(mr.meshPath).parent_path();
                         for (const auto& sub : rigRes.value().submeshes) {
                             auto up = renderer.createMesh(sub.geometry);
                             if (!up) continue;
@@ -588,6 +611,32 @@ void Scene::render3D(Renderer3D& renderer) {
                             csub.material.roughness = sub.roughnessFactor;
                             csub.material.doubleSided = sub.doubleSided;
                             csub.material.albedoTexture = renderer.whiteTexture();
+                            if (!sub.embeddedTextureBytes.empty()) {
+                                auto imgRes = ImageLoader::loadFromMemory(
+                                    sub.embeddedTextureBytes.data(), sub.embeddedTextureBytes.size());
+                                if (imgRes) {
+                                    auto texRes = renderer.createTextureFromRgba(
+                                        imgRes.value().width, imgRes.value().height,
+                                        imgRes.value().rgbaPixels.data());
+                                    if (texRes && texRes.value().isValid()) {
+                                        csub.material.albedoTexture = texRes.value();
+                                        asset.ownedTextures.push_back(texRes.value());
+                                    }
+                                }
+                            } else if (!sub.textureUri.empty()) {
+                                const std::filesystem::path uriPath(sub.textureUri);
+                                const std::string resolvedPath = uriPath.is_relative() && !glbDir.empty()
+                                    ? (glbDir / uriPath).lexically_normal().string()
+                                    : sub.textureUri;
+                                auto texRes = renderer.loadTextureFromFile(resolvedPath);
+                                if (!texRes && resolvedPath != sub.textureUri) {
+                                    texRes = renderer.loadTextureFromFile(sub.textureUri);
+                                }
+                                if (texRes && texRes.value().isValid()) {
+                                    csub.material.albedoTexture = texRes.value();
+                                    asset.ownedTextures.push_back(texRes.value());
+                                }
+                            }
                             asset.submeshes.push_back(csub);
                         }
                         if (!asset.submeshes.empty()) {
@@ -725,6 +774,7 @@ void Scene::render(Renderer2D& renderer) {
             desc.size = {sp.size.x * tr.worldScale.x, sp.size.y * tr.worldScale.y};
             desc.origin = sp.origin;
             desc.color = sp.color;
+            desc.uv = sp.uv;
             desc.rotationRadians = tr.worldRotationRadians;
             desc.layer = sp.layer;
             desc.depth = sp.depth;
@@ -872,7 +922,7 @@ std::string Scene::serializeToText() const {
 
     std::ostringstream os;
     os << "matrix_scene_version=" << kCurrentSchemaVersion << "\n";
-    os << "scene_name=" << escapeQuoted(name_) << "\n";
+    os << "scene_name=\"" << escapeQuoted(name_) << "\"\n";
     os << "entity_count=" << entities.size() << "\n";
 
     for (std::size_t i = 0; i < entities.size(); ++i) {
@@ -912,6 +962,9 @@ std::string Scene::serializeToText() const {
                << "," << sp->layer << "," << (sp->visible ? 1 : 0);
             if (!sp->texturePath.empty()) {
                 os << " tex=\"" << escapeQuoted(sp->texturePath) << "\"";
+            }
+            if (sp->uv.x != 0.0f || sp->uv.y != 0.0f || sp->uv.width != 1.0f || sp->uv.height != 1.0f) {
+                os << " uv=" << sp->uv.x << "," << sp->uv.y << "," << sp->uv.width << "," << sp->uv.height;
             }
         }
         if (cam != nullptr) {
@@ -1058,9 +1111,25 @@ Result<void> Scene::deserializeFromText(std::string_view text) {
                 }
             }
             const std::string_view rest = std::string_view(line).substr(scanStart);
-            if (const auto texPos = rest.find("tex=\""); texPos != std::string_view::npos) {
+            if (const auto texPos = findAttributeKey(rest, "tex=\""); texPos != std::string_view::npos) {
                 std::size_t unused = 0;
                 (void)parseQuotedAfter(rest, texPos + 4, pe.sp.texturePath, unused);
+            }
+            if (const auto uvPos = findAttributeKey(rest, "uv="); uvPos != std::string_view::npos) {
+                const char* p = rest.data() + uvPos + 3;
+                char* endPtr = nullptr;
+                auto nextF = [&]() -> float {
+                    const float v = std::strtof(p, &endPtr);
+                    p = (endPtr && *endPtr == ',') ? (endPtr + 1) : endPtr;
+                    return v;
+                };
+                const float ux = nextF();
+                const float uy = nextF();
+                const float uw = nextF();
+                const float uh = nextF();
+                if (uw > 0.0f && uh > 0.0f) {
+                    pe.sp.uv = {ux, uy, uw, uh};
+                }
             }
             if (const auto pPos = rest.find("parent="); pPos != std::string_view::npos) {
                 pe.parent = std::atoi(rest.data() + pPos + 7);
@@ -1333,15 +1402,30 @@ Result<void> Scene::deserializeFromText(std::string_view text) {
 }
 
 Result<void> Scene::saveTextFile(const std::string& path) const {
-    std::ofstream out(path, std::ios::binary);
-    if (!out.is_open()) {
-        return Result<void>::err(ErrorCode::IoFailure, "Failed to write scene file: " + path);
-    }
+    const std::filesystem::path targetPath(path);
+    const std::filesystem::path tempPath(path + ".tmp");
     const std::string data = serializeToText();
-    out.write(data.data(), static_cast<std::streamsize>(data.size()));
-    return out.good()
-               ? Result<void>::ok()
-               : Result<void>::err(ErrorCode::IoFailure, "Write error on scene file: " + path);
+    {
+        std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) {
+            return Result<void>::err(ErrorCode::IoFailure, "Failed to write scene file: " + path);
+        }
+        out.write(data.data(), static_cast<std::streamsize>(data.size()));
+        out.flush();
+        if (!out.good()) {
+            out.close();
+            std::error_code rmEc;
+            std::filesystem::remove(tempPath, rmEc);
+            return Result<void>::err(ErrorCode::IoFailure, "Write error on scene file: " + path);
+        }
+    }
+    std::error_code ec;
+    std::filesystem::rename(tempPath, targetPath, ec);
+    if (ec) {
+        std::filesystem::remove(tempPath, ec);
+        return Result<void>::err(ErrorCode::IoFailure, "Failed to finalize scene file: " + path);
+    }
+    return Result<void>::ok();
 }
 
 Result<void> Scene::loadTextFile(const std::string& path) {
@@ -1366,7 +1450,7 @@ std::vector<std::uint8_t> Scene::serializeToBinary() const {
 
     std::vector<std::uint8_t> out;
     writeU32(out, kBinaryMagic);
-    writeU32(out, 4u); // v4 includes AudioSource3DComponent (v3+3D, v4+Sound)
+    writeU32(out, 5u); // v5 adds SpriteComponent::uv (v4+Sound, v3+3D)
     writeString(out, name_);
     writeU32(out, static_cast<std::uint32_t>(entities.size()));
 
@@ -1412,6 +1496,10 @@ std::vector<std::uint8_t> Scene::serializeToBinary() const {
             writeU32(out, static_cast<std::uint32_t>(static_cast<std::int32_t>(sp->layer)));
             out.push_back(sp->visible ? 1u : 0u);
             writeString(out, sp->texturePath);
+            writeF32(out, sp->uv.x);
+            writeF32(out, sp->uv.y);
+            writeF32(out, sp->uv.width);
+            writeF32(out, sp->uv.height);
         }
         out.push_back(cam != nullptr ? 1u : 0u);
         if (cam != nullptr) {
@@ -1507,7 +1595,7 @@ Result<void> Scene::deserializeFromBinary(const std::uint8_t* data, std::size_t 
     std::string loadedName;
     std::uint32_t count = 0;
     if (!readU32(data, sizeBytes, pos, magic) || magic != kBinaryMagic ||
-        !readU32(data, sizeBytes, pos, version) || (version < 1u || version > 4u) ||
+        !readU32(data, sizeBytes, pos, version) || (version < 1u || version > 5u) ||
         !readString(data, sizeBytes, pos, loadedName) ||
         !readU32(data, sizeBytes, pos, count) || count > 2000000u) {
         return Result<void>::err(ErrorCode::IoFailure, "Corrupt binary scene header");
@@ -1538,29 +1626,36 @@ Result<void> Scene::deserializeFromBinary(const std::uint8_t* data, std::size_t 
         bool hasAudio3D = false;
         ECS::AudioSource3DComponent aud3{};
     };
-    std::vector<Pending> list(count);
+    // Minimum bytes per entity: string len(4) + parent(4) + Transform2D(20) + flags(1) = 29 bytes
+    constexpr std::size_t kMinBytesPerBinaryEntity = 29u;
+    if (count > (sizeBytes - pos) / kMinBytesPerBinaryEntity) {
+        return Result<void>::err(ErrorCode::IoFailure, "Corrupt binary scene entity count");
+    }
+    std::vector<Pending> list;
+    list.reserve(count);
     for (std::uint32_t i = 0; i < count; ++i) {
+        Pending& item = list.emplace_back();
         std::uint32_t pRaw = 0;
-        if (!readString(data, sizeBytes, pos, list[i].name) ||
+        if (!readString(data, sizeBytes, pos, item.name) ||
             !readU32(data, sizeBytes, pos, pRaw) ||
-            !readF32(data, sizeBytes, pos, list[i].tr.position.x) ||
-            !readF32(data, sizeBytes, pos, list[i].tr.position.y) ||
-            !readF32(data, sizeBytes, pos, list[i].tr.rotationRadians) ||
-            !readF32(data, sizeBytes, pos, list[i].tr.scale.x) ||
-            !readF32(data, sizeBytes, pos, list[i].tr.scale.y) ||
+            !readF32(data, sizeBytes, pos, item.tr.position.x) ||
+            !readF32(data, sizeBytes, pos, item.tr.position.y) ||
+            !readF32(data, sizeBytes, pos, item.tr.rotationRadians) ||
+            !readF32(data, sizeBytes, pos, item.tr.scale.x) ||
+            !readF32(data, sizeBytes, pos, item.tr.scale.y) ||
             pos >= sizeBytes) {
             return Result<void>::err(ErrorCode::IoFailure, "Truncated binary scene entity");
         }
-        list[i].parent = static_cast<std::int32_t>(pRaw);
-        list[i].hasSprite = (data[pos++] != 0);
-        if (list[i].hasSprite) {
+        item.parent = static_cast<std::int32_t>(pRaw);
+        item.hasSprite = (data[pos++] != 0);
+        if (item.hasSprite) {
             std::uint32_t layerRaw = 0;
-            if (!readF32(data, sizeBytes, pos, list[i].sp.size.x) ||
-                !readF32(data, sizeBytes, pos, list[i].sp.size.y) ||
-                !readF32(data, sizeBytes, pos, list[i].sp.color.r) ||
-                !readF32(data, sizeBytes, pos, list[i].sp.color.g) ||
-                !readF32(data, sizeBytes, pos, list[i].sp.color.b) ||
-                !readF32(data, sizeBytes, pos, list[i].sp.color.a) ||
+            if (!readF32(data, sizeBytes, pos, item.sp.size.x) ||
+                !readF32(data, sizeBytes, pos, item.sp.size.y) ||
+                !readF32(data, sizeBytes, pos, item.sp.color.r) ||
+                !readF32(data, sizeBytes, pos, item.sp.color.g) ||
+                !readF32(data, sizeBytes, pos, item.sp.color.b) ||
+                !readF32(data, sizeBytes, pos, item.sp.color.a) ||
                 !readU32(data, sizeBytes, pos, layerRaw) ||
                 pos >= sizeBytes) {
                 return Result<void>::err(ErrorCode::IoFailure, "Truncated binary scene sprite");
@@ -1569,6 +1664,14 @@ Result<void> Scene::deserializeFromBinary(const std::uint8_t* data, std::size_t 
             list[i].sp.visible = (data[pos++] != 0);
             if (!readString(data, sizeBytes, pos, list[i].sp.texturePath)) {
                 return Result<void>::err(ErrorCode::IoFailure, "Truncated binary sprite texturePath");
+            }
+            if (version >= 5u) {
+                if (!readF32(data, sizeBytes, pos, list[i].sp.uv.x) ||
+                    !readF32(data, sizeBytes, pos, list[i].sp.uv.y) ||
+                    !readF32(data, sizeBytes, pos, list[i].sp.uv.width) ||
+                    !readF32(data, sizeBytes, pos, list[i].sp.uv.height)) {
+                    return Result<void>::err(ErrorCode::IoFailure, "Truncated binary sprite uv");
+                }
             }
         }
         if (pos >= sizeBytes) {

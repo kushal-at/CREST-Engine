@@ -81,6 +81,7 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<std::uint32_t> submitCursor_{0};
     std::atomic<std::uint64_t> pendingTasks_{0};
+    std::atomic<std::uint64_t> readyEpoch_{0};
     std::atomic<std::uint64_t> tasksCompleted_{0};
     std::atomic<std::uint64_t> tasksStolen_{0};
 

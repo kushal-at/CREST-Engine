@@ -118,7 +118,7 @@ public:
         if (buf == nullptr) {
             return Result<void>::err(ErrorCode::InvalidArgument, "Invalid BufferHandle");
         }
-        if (data == nullptr || offsetBytes + sizeBytes > buf->sizeBytes) {
+        if (data == nullptr || offsetBytes > buf->sizeBytes || sizeBytes > buf->sizeBytes - offsetBytes) {
             return Result<void>::err(ErrorCode::InvalidArgument, "Buffer update out of bounds");
         }
         std::memcpy(buf->data.data() + offsetBytes, data, sizeBytes);
@@ -137,9 +137,15 @@ public:
             return Result<TextureHandle>::err(ErrorCode::InvalidArgument,
                                               "Texture dimensions must be non-zero");
         }
-        const std::size_t bytes = static_cast<std::size_t>(desc.width) *
-                                  static_cast<std::size_t>(desc.height) *
-                                  formatBytesPerPixel(desc.format);
+        const std::size_t bpp = formatBytesPerPixel(desc.format);
+        constexpr std::size_t kMaxNullTextureBytes = 512ULL * 1024ULL * 1024ULL;
+        const std::size_t w = static_cast<std::size_t>(desc.width);
+        const std::size_t h = static_cast<std::size_t>(desc.height);
+        if (w > (kMaxNullTextureBytes / bpp) / h) {
+            return Result<TextureHandle>::err(ErrorCode::InvalidArgument,
+                                              "Texture dimensions exceed maximum allocation size");
+        }
+        const std::size_t bytes = w * h * bpp;
         TextureEntry entry;
         entry.byteSize = bytes;
         entry.pixels.resize(bytes);

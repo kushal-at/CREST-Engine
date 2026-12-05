@@ -61,6 +61,7 @@ target_link_libraries(matrix_unit_phase7_8 PRIVATE
     Matrix::Navigation Matrix::Profiling Matrix::Plugins matrix_build_options)
 if(MATRIX_ENABLE_NETWORKING)
     target_link_libraries(matrix_unit_phase7_8 PRIVATE Matrix::Networking)
+    target_compile_definitions(matrix_unit_phase7_8 PRIVATE MATRIX_HAS_NETWORKING=1)
 endif()
 add_test(NAME unit_phase7_8 COMMAND matrix_unit_phase7_8)
 
@@ -69,10 +70,14 @@ target_include_directories(matrix_fuzz_parsers PRIVATE "${CMAKE_CURRENT_SOURCE_D
 target_link_libraries(matrix_fuzz_parsers PRIVATE Matrix::Engine Matrix::Scene Matrix::Tilemap matrix_build_options)
 if(MATRIX_ENABLE_NETWORKING)
     target_link_libraries(matrix_fuzz_parsers PRIVATE Matrix::Networking)
+    target_compile_definitions(matrix_fuzz_parsers PRIVATE MATRIX_HAS_NETWORKING=1)
 endif()
 add_test(NAME fuzz_parsers COMMAND matrix_fuzz_parsers)
 
-if(TARGET mortal2d)
-    add_test(NAME mortal2d_combat COMMAND mortal2d --self-test)
-    add_test(NAME mortal2d_input COMMAND mortal2d --input-test)
+if(TARGET crest_neon_arena)
+    add_test(NAME neon_arena_smoke COMMAND crest_neon_arena --smoke)
+endif()
+
+if(TARGET crest_horizon_city)
+    add_test(NAME horizon_city_smoke COMMAND crest_horizon_city --smoke)
 endif()

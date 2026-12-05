@@ -1,0 +1,37 @@
+matrix_scene_version=1
+scene_name=Foundry 07
+entity_count=34
+entity 0 name="Grid / metal deck" parent=-1 tr3=0,-0.40,0,0,0,0,1,43,0.75,26 mesh3d=0,0.29,0.30,0.27,1,0.18,0.85,0,0,0,0,0,1,0,1
+entity 1 name="Foundry apron" parent=-1 tr3=0,0.012,0,0,0,0,1,19.1,1,11.1 mesh3d=5,1,1,1,1,0.02,0.96,0,0,0,0,0,1,1,1 mpath="examples/neon_arena/art/deck.obj" mtex="examples/neon_arena/art/foundry_deck.jpg"
+entity 2 name="Rail -1 / long" parent=-1 tr3=0,0.14,-11.2,0,0,0,1,39,0.28,0.42 mesh3d=0,0.37,0.36,0.32,1,0.18,0.85,0,0,0,0,0,1,0,1
+entity 3 name="Rail -1 / short" parent=-1 tr3=-19.2,0.14,0,0,0,0,1,0.42,0.28,22.8 mesh3d=0,0.37,0.36,0.32,1,0.18,0.85,0,0,0,0,0,1,0,1
+entity 4 name="Rail 1 / long" parent=-1 tr3=0,0.14,11.2,0,0,0,1,39,0.28,0.42 mesh3d=0,0.37,0.36,0.32,1,0.18,0.85,0,0,0,0,0,1,0,1
+entity 5 name="Rail 1 / short" parent=-1 tr3=19.2,0.14,0,0,0,0,1,0.42,0.28,22.8 mesh3d=0,0.37,0.36,0.32,1,0.18,0.85,0,0,0,0,0,1,0,1
+entity 6 name="Pillar 1" parent=-1 tr3=8.0,0.02,4.0,0,0.0,0,1.0,1.7,1.7,1.7 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/compressor.glb"
+entity 7 name="Pillar 2" parent=-1 tr3=-8.0,0.02,-4.0,0,0.0,0,1.0,1.7,1.7,1.7 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/compressor.glb"
+entity 8 name="Pillar 3" parent=-1 tr3=8.0,0.02,-4.0,0,0.0,0,1.0,1.7,1.7,1.7 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/compressor.glb"
+entity 9 name="Pillar 4" parent=-1 tr3=-8.0,0.02,4.0,0,0.0,0,1.0,1.7,1.7,1.7 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/compressor.glb"
+entity 10 name="Portal 1" parent=-1 tr3=-16.0,0.02,8.0,0,0.0,0,1.0,1.36,1,1.36 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/intake.glb"
+entity 11 name="Portal 2" parent=-1 tr3=16.0,0.02,8.0,0,0.0,0,1.0,1.36,1,1.36 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/intake.glb"
+entity 12 name="Portal 3" parent=-1 tr3=-16.0,0.02,-8.0,0,0.0,0,1.0,1.36,1,1.36 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/intake.glb"
+entity 13 name="Portal 4" parent=-1 tr3=16.0,0.02,-8.0,0,0.0,0,1.0,1.36,1,1.36 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/intake.glb"
+entity 14 name="Arena camera" parent=-1 tr3=0,30,-10,0,0,0,1,1,1,1 cam3d=53,0.1,100,0,1.25,1
+entity 15 name="North point light" parent=-1 tr3=0,4,8,0,0,0,1,1,1,1 light3d=1,0.34,0.21,0.74,7,16,0
+entity 16 name="Loading gantry" parent=-1 tr3=-14,0,-11.8,0,0.0,0,1.0,1.4,0.94,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/gantry.glb"
+entity 17 name="Loading gantry" parent=-1 tr3=0,0,-11.8,0,0.0,0,1.0,1.4,0.94,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/gantry.glb"
+entity 18 name="Loading gantry" parent=-1 tr3=14,0,-11.8,0,0.0,0,1.0,1.4,0.94,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/gantry.glb"
+entity 19 name="Steam mains" parent=-1 tr3=-8,0,-11.8,0,0.0,0,1.0,1.65,1,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 20 name="Steam mains" parent=-1 tr3=8,0,-11.8,0,0.0,0,1.0,1.65,1,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 21 name="Return manifold" parent=-1 tr3=-19.9,0,-7,0,0.7071080798594735,0,0.7071054825112363,1.12,1.25,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 22 name="Return manifold" parent=-1 tr3=-19.9,0,-2.4,0,0.7071080798594735,0,0.7071054825112363,1.12,1.25,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 23 name="Return manifold" parent=-1 tr3=-19.9,0,2.4,0,0.7071080798594735,0,0.7071054825112363,1.12,1.25,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 24 name="Return manifold" parent=-1 tr3=-19.9,0,7,0,0.7071080798594735,0,0.7071054825112363,1.12,1.25,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 25 name="Loading gantry" parent=-1 tr3=-14,0,11.8,0,0.0,0,1.0,1.4,0.94,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/gantry.glb"
+entity 26 name="Loading gantry" parent=-1 tr3=0,0,11.8,0,0.0,0,1.0,1.4,0.94,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/gantry.glb"
+entity 27 name="Loading gantry" parent=-1 tr3=14,0,11.8,0,0.0,0,1.0,1.4,0.94,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/gantry.glb"
+entity 28 name="Steam mains" parent=-1 tr3=-8,0,11.8,0,0.0,0,1.0,1.65,1,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 29 name="Steam mains" parent=-1 tr3=8,0,11.8,0,0.0,0,1.0,1.65,1,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 30 name="Return manifold" parent=-1 tr3=19.9,0,-7,0,0.7071080798594735,0,0.7071054825112363,1.12,1.25,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 31 name="Return manifold" parent=-1 tr3=19.9,0,-2.4,0,0.7071080798594735,0,0.7071054825112363,1.12,1.25,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 32 name="Return manifold" parent=-1 tr3=19.9,0,2.4,0,0.7071080798594735,0,0.7071054825112363,1.12,1.25,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"
+entity 33 name="Return manifold" parent=-1 tr3=19.9,0,7,0,0.7071080798594735,0,0.7071054825112363,1.12,1.25,1 mesh3d=6,1,1,1,1,0.12,0.84,0,0,0,0,1,1,1,1 mpath="examples/neon_arena/art/pipe_rack.glb"

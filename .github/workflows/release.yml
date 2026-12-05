@@ -1,0 +1,203 @@
+name: CREST Release Matrix
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.2.0)'
+        required: true
+        default: 'v0.2.0'
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.get_tag.outputs.tag }}
+      version: ${{ steps.get_tag.outputs.version }}
+    steps:
+      - id: get_tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  source:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build Source Archives
+        run: |
+          mkdir -p dist
+          TAG="${{ needs.meta.outputs.tag }}"
+          git archive --format=tar.gz --prefix="CREST-${TAG}/" -o "dist/CREST-${TAG}-source.tar.gz" HEAD
+          git archive --format=zip    --prefix="CREST-${TAG}/" -o "dist/CREST-${TAG}-source.zip"    HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-archives
+          path: dist/
+
+  windows:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            rust_target: x86_64-pc-windows-msvc
+          - arch: x86
+            rust_target: i686-pc-windows-msvc
+          - arch: arm64
+            rust_target: aarch64-pc-windows-msvc
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust Target
+        run: rustup target add ${{ matrix.rust_target }}
+      - name: Package Windows (${{ matrix.arch }})
+        shell: pwsh
+        run: ./scripts/package_windows.ps1 -Arch ${{ matrix.arch }} -Version ${{ needs.meta.outputs.version }} -OutDir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: |
+            dist/CREST-*.exe
+            dist/CREST-*.zip
+
+  linux:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            preset: linux-clang-release
+            rust_target: x86_64-unknown-linux-gnu
+            cross: false
+          - arch: arm64
+            preset: linux-arm64-release
+            rust_target: aarch64-unknown-linux-gnu
+            cross: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Build & Packaging Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang rpm file
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+          fi
+      - name: Install Rust Target
+        run: rustup target add ${{ matrix.rust_target }}
+      - name: Configure & Build C++ (${{ matrix.arch }})
+        run: |
+          cmake --preset ${{ matrix.preset }} -DMATRIX_BUILD_TESTS=OFF -DMATRIX_BUILD_BENCHMARKS=OFF
+          cmake --build --preset ${{ matrix.preset }}
+      - name: Stage Install Tree & Portable Archive (${{ matrix.arch }})
+        run: |
+          mkdir -p dist staging
+          cmake --install "build/${{ matrix.preset }}" --prefix staging
+          cp README.md LICENSE staging/
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+            export CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
+          fi
+          export MATRIX_CAPI_LIB_DIR="${{ github.workspace }}/build/${{ matrix.preset }}/lib"
+          export MATRIX_CAPI_BIN_DIR="${{ github.workspace }}/build/${{ matrix.preset }}/bin"
+          cargo build --release -p matrix_cli -p matrix_editor -p assetengine_cli --target ${{ matrix.rust_target }}
+          for bin in matrix matrix_editor assetengine; do
+            if [ -f "target/${{ matrix.rust_target }}/release/${bin}" ]; then
+              cp "target/${{ matrix.rust_target }}/release/${bin}" staging/bin/
+            fi
+          done
+          TAG="${{ needs.meta.outputs.tag }}"
+          tar -czf "dist/CREST-${TAG}-linux-${{ matrix.arch }}-portable.tar.gz" -C staging .
+      - name: Build CPack Linux Installers (.deb, .rpm, .sh)
+        run: |
+          TAG="${{ needs.meta.outputs.tag }}"
+          ARCH_DEB="${{ matrix.arch }}"
+          ARCH_RPM="${{ matrix.arch }}"
+          if [ "$ARCH_DEB" = "x64" ]; then ARCH_DEB="amd64"; ARCH_RPM="x86_64"; fi
+          if [ "$ARCH_RPM" = "arm64" ]; then ARCH_RPM="aarch64"; fi
+          pushd "build/${{ matrix.preset }}"
+          cpack -G "DEB;RPM;STGZ" -D CPACK_DEBIAN_PACKAGE_ARCHITECTURE="${ARCH_DEB}" -D CPACK_RPM_PACKAGE_ARCHITECTURE="${ARCH_RPM}"
+          popd
+          for f in "build/${{ matrix.preset }}"/*.deb; do [ -f "$f" ] && cp "$f" "dist/CREST-${TAG}-linux-${{ matrix.arch }}.deb"; done
+          for f in "build/${{ matrix.preset }}"/*.rpm; do [ -f "$f" ] && cp "$f" "dist/CREST-${TAG}-linux-${{ matrix.arch }}.rpm"; done
+          for f in "build/${{ matrix.preset }}"/*.sh;  do [ -f "$f" ] && cp "$f" "dist/CREST-${TAG}-linux-${{ matrix.arch }}-installer.sh"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/
+
+  android:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Java 17 & Android SDK/NDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install NDK r26 & CMake
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
+      - name: Build Horizon City Android APK & Native Libs
+        run: |
+          mkdir -p dist
+          TAG="${{ needs.meta.outputs.tag }}"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
+          export ANDROID_NDK="$ANDROID_NDK_HOME"
+          gradle -p android/horizon_city assembleDebug
+          cp android/horizon_city/app/build/outputs/apk/debug/app-debug.apk "dist/HorizonCity-${TAG}-android-debug.apk"
+          cmake --preset android-arm64-release
+          cmake --build --preset android-arm64-release --target crest_horizon_city matrix_player
+          mkdir -p "dist/android-native/arm64-v8a"
+          cp build/android-arm64-release/lib/lib*.so "dist/android-native/arm64-v8a/" || true
+          tar -czf "dist/CREST-${TAG}-android-arm64-native-libs.tar.gz" -C "dist/android-native" .
+          rm -rf "dist/android-native"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-binaries
+          path: dist/
+
+  publish:
+    needs: [meta, source, windows, linux, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate Checksums
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: "CREST Engine ${{ needs.meta.outputs.tag }}"
+          generate_release_notes: true
+          overwrite_files: true
+          files: artifacts/*

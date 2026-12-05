@@ -10,6 +10,9 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <stdexcept>
 
 namespace {
 
@@ -24,6 +27,30 @@ struct Velocity {
 };
 
 struct FrozenTag {};
+
+struct alignas(128) Aligned128Comp {
+    float v = 7.0f;
+    std::uint8_t pad[124]{};
+};
+
+struct ExtraTagA {};
+struct ExtraTagB {};
+
+struct ThrowingComp {
+    static inline int liveCount = 0;
+    static inline bool throwOnConstruct = false;
+    int value = 7;
+    ThrowingComp() {
+        if (throwOnConstruct) {
+            throw std::runtime_error("boom");
+        }
+        ++liveCount;
+    }
+    ThrowingComp(const ThrowingComp& o) : value(o.value) { ++liveCount; }
+    ThrowingComp(ThrowingComp&& o) noexcept : value(o.value) { ++liveCount; }
+    ThrowingComp& operator=(ThrowingComp&&) noexcept = default;
+    ~ThrowingComp() { --liveCount; }
+};
 
 } // namespace
 
@@ -183,6 +210,12 @@ MATRIX_TEST(ecs_spawn_batch_and_quoted_scene_components_roundtrip) {
     auto& sp = scene.world().add<Matrix::ECS::SpriteComponent>(e, Matrix::ECS::SpriteComponent{});
     sp.size = {64.0f, 32.0f};
     sp.texturePath = "textures/hero sprite.png";
+    sp.uv = {0.125f, 0.25f, 0.125f, 0.25f};
+
+    auto combo = scene.createEntity("MeshAndBlankSprite");
+    scene.world().add<Matrix::ECS::SpriteComponent>(combo, Matrix::ECS::SpriteComponent{});
+    auto& cm3 = scene.world().add<Matrix::ECS::MeshRenderer3DComponent>(combo, Matrix::ECS::MeshRenderer3DComponent{});
+    cm3.albedoTexturePath = "textures/3d_only.png";
 
     const std::string text = scene.serializeToText();
     Matrix::Scene textLoaded;
@@ -194,6 +227,10 @@ MATRIX_TEST(ecs_spawn_batch_and_quoted_scene_components_roundtrip) {
     MATRIX_EXPECT_TRUE(textLoaded.world().get<Matrix::ECS::CameraComponent>(te).pixelPerfect);
     MATRIX_EXPECT_EQ(textLoaded.world().get<Matrix::ECS::TagComponent>(te).tags, std::uint64_t{0xDEADBEEFULL});
     MATRIX_EXPECT_EQ(textLoaded.world().get<Matrix::ECS::SpriteComponent>(te).texturePath, std::string("textures/hero sprite.png"));
+    MATRIX_EXPECT_TRUE(std::abs(textLoaded.world().get<Matrix::ECS::SpriteComponent>(te).uv.x - 0.125f) < 1e-4f);
+    MATRIX_EXPECT_TRUE(std::abs(textLoaded.world().get<Matrix::ECS::SpriteComponent>(te).uv.height - 0.25f) < 1e-4f);
+    auto tCombo = textLoaded.findByName("MeshAndBlankSprite");
+    MATRIX_EXPECT_EQ(textLoaded.world().get<Matrix::ECS::SpriteComponent>(tCombo).texturePath, std::string(""));
 
     const auto bin = scene.serializeToBinary();
     Matrix::Scene binLoaded;
@@ -203,6 +240,7 @@ MATRIX_TEST(ecs_spawn_batch_and_quoted_scene_components_roundtrip) {
     MATRIX_EXPECT_TRUE(binLoaded.world().has<Matrix::ECS::CameraComponent>(be));
     MATRIX_EXPECT_EQ(binLoaded.world().get<Matrix::ECS::TagComponent>(be).tags, std::uint64_t{0xDEADBEEFULL});
     MATRIX_EXPECT_EQ(binLoaded.world().get<Matrix::ECS::SpriteComponent>(be).texturePath, std::string("textures/hero sprite.png"));
+    MATRIX_EXPECT_TRUE(std::abs(binLoaded.world().get<Matrix::ECS::SpriteComponent>(be).uv.width - 0.125f) < 1e-4f);
 }
 
 MATRIX_TEST(scene_rigidbody_serialization_and_renderer_lifetime) {
@@ -262,6 +300,166 @@ MATRIX_TEST(scene_rigidbody_serialization_and_renderer_lifetime) {
         MATRIX_EXPECT_TRUE(renderer.whiteTexture().isValid());
     }
     localScene.reset(); // must not crash or touch destroyed Renderer2D
+}
+
+MATRIX_TEST(ecs_concurrent_queries_alignment_and_chunk_reuse) {
+    Matrix::ECS::World world;
+
+    // Over-aligned component (> 64B default chunk alignment)
+    const auto alignedEnt = world.createEntity();
+    auto* alignedPtr = world.tryAdd<Aligned128Comp>(alignedEnt, Aligned128Comp{42.0f});
+    MATRIX_EXPECT_TRUE(alignedPtr != nullptr);
+    MATRIX_EXPECT_EQ(reinterpret_cast<std::uintptr_t>(alignedPtr) % 128u, std::uintptr_t{0});
+
+    // Spawn > 4 chunks of entities across distinct archetypes and recycle half to verify chunk hint reuse
+    std::vector<Matrix::ECS::EntityId> spawned;
+    spawned.reserve(1024);
+    for (int i = 0; i < 1024; ++i) {
+        const auto e = world.createEntity();
+        world.add<Position>(e, Position{static_cast<float>(i), 1.0f});
+        world.add<Velocity>(e, Velocity{1.0f, 0.0f});
+        if ((i & 1) == 0) {
+            world.add<ExtraTagA>(e);
+        } else {
+            world.add<ExtraTagB>(e);
+        }
+        spawned.push_back(e);
+    }
+
+    for (std::size_t i = 0; i < spawned.size(); i += 4) {
+        world.destroyEntity(spawned[i]);
+    }
+    for (int i = 0; i < 128; ++i) {
+        const auto e = world.createEntity();
+        world.add<Position>(e, Position{99.0f, 2.0f});
+        world.add<Velocity>(e, Velocity{0.0f, 1.0f});
+        world.add<ExtraTagA>(e);
+    }
+
+    // Verify Without<...> distinct signatures never collide or alias in queryCache_
+    std::size_t countNoA = 0;
+    world.eachFiltered<Position>(Matrix::ECS::Without<ExtraTagA>{},
+                                 [&](Matrix::ECS::EntityId, const Position&) { ++countNoA; });
+    std::size_t countNoB = 0;
+    world.eachFiltered<Position>(Matrix::ECS::Without<ExtraTagB>{},
+                                 [&](Matrix::ECS::EntityId, const Position&) { ++countNoB; });
+    MATRIX_EXPECT_EQ(countNoA, std::size_t{512});
+    MATRIX_EXPECT_EQ(countNoB, std::size_t{384});
+
+    // Concurrent read-only systems running first-time unseen queries against SystemScheduler
+    Matrix::Jobs::JobSystem jobs;
+    jobs.initialize(4);
+    MATRIX_EXPECT_TRUE(jobs.isInitialized());
+
+    Matrix::ECS::SystemScheduler sched;
+    Matrix::ECS::Signature readPos;
+    readPos.set(Matrix::ECS::ComponentRegistry::idOf<Position>());
+    Matrix::ECS::Signature readVel;
+    readVel.set(Matrix::ECS::ComponentRegistry::idOf<Velocity>());
+    Matrix::ECS::Signature readAligned;
+    readAligned.set(Matrix::ECS::ComponentRegistry::idOf<Aligned128Comp>());
+
+    std::atomic<std::size_t> q1{0}, q2{0}, q3{0}, q4{0};
+    sched.addSystem({"Q1", readPos, {}, [&](Matrix::ECS::World& w, double) {
+        std::size_t c = 0;
+        w.each<Position>([&](Matrix::ECS::EntityId, const Position&) { ++c; });
+        q1.store(c);
+    }});
+    sched.addSystem({"Q2", readVel, {}, [&](Matrix::ECS::World& w, double) {
+        std::size_t c = 0;
+        w.each<Velocity>([&](Matrix::ECS::EntityId, const Velocity&) { ++c; });
+        q2.store(c);
+    }});
+    sched.addSystem({"Q3", readPos, {}, [&](Matrix::ECS::World& w, double) {
+        std::size_t c = 0;
+        w.eachFiltered<Position>(Matrix::ECS::Without<ExtraTagB>{},
+                                 [&](Matrix::ECS::EntityId, const Position&) { ++c; });
+        q3.store(c);
+    }});
+    sched.addSystem({"Q4", readAligned, {}, [&](Matrix::ECS::World& w, double) {
+        std::size_t c = 0;
+        w.each<Aligned128Comp>([&](Matrix::ECS::EntityId, const Aligned128Comp&) { ++c; });
+        q4.store(c);
+    }});
+
+    for (int step = 0; step < 8; ++step) {
+        sched.run(world, 0.016, &jobs);
+    }
+    MATRIX_EXPECT_EQ(q1.load(), std::size_t{896});
+    MATRIX_EXPECT_EQ(q2.load(), std::size_t{896});
+    MATRIX_EXPECT_EQ(q3.load(), std::size_t{384});
+    MATRIX_EXPECT_EQ(q4.load(), std::size_t{1});
+
+    jobs.shutdown();
+}
+
+MATRIX_TEST(ecs_exception_safety_scene_guards_and_jobsystem_drain) {
+    ThrowingComp::liveCount = 0;
+    {
+        Matrix::ECS::World w;
+        const auto e = w.createEntity();
+        ThrowingComp::throwOnConstruct = false;
+        w.add<Position>(e, Position{5.0f, 6.0f});
+
+        ThrowingComp::throwOnConstruct = true;
+        bool caughtAdd = false;
+        try {
+            (void)w.tryAdd<ThrowingComp>(e);
+        } catch (const std::runtime_error&) {
+            caughtAdd = true;
+        }
+        MATRIX_EXPECT_TRUE(caughtAdd);
+        MATRIX_EXPECT_EQ(ThrowingComp::liveCount, 0);
+        MATRIX_EXPECT_TRUE(w.isAlive(e));
+        MATRIX_EXPECT_TRUE(w.has<Position>(e));
+
+        bool caughtBatch = false;
+        try {
+            w.spawnBatch<Position, ThrowingComp>(2, [](std::size_t, Matrix::ECS::EntityId, Position&, ThrowingComp&) {});
+        } catch (const std::runtime_error&) {
+            caughtBatch = true;
+        }
+        MATRIX_EXPECT_TRUE(caughtBatch);
+        MATRIX_EXPECT_EQ(ThrowingComp::liveCount, 0);
+        MATRIX_EXPECT_EQ(w.aliveCount(), std::size_t{1});
+        ThrowingComp::throwOnConstruct = false;
+    }
+    MATRIX_EXPECT_EQ(ThrowingComp::liveCount, 0);
+
+    // Crafted tiny binary buffer claiming 2M entities must fail cleanly without OOM
+    Matrix::Scene scene(R"(My "Quoted" Scene)");
+    std::vector<std::uint8_t> corruptBin(32u, 0u);
+    corruptBin[0] = 'M'; corruptBin[1] = 'X'; corruptBin[2] = 'S'; corruptBin[3] = 'B';
+    corruptBin[4] = 4; // version 4
+    // name len = 0 (bytes 8..11), count = 2,000,000 (0x001E8480 LE at bytes 12..15)
+    corruptBin[12] = 0x80; corruptBin[13] = 0x84; corruptBin[14] = 0x1E; corruptBin[15] = 0x00;
+    MATRIX_EXPECT_TRUE(!scene.deserializeFromBinary(corruptBin.data(), corruptBin.size()).isOk());
+
+    // Quoted scene name roundtrip & atomic saveTextFile
+    const auto txt = scene.serializeToText();
+    Matrix::Scene reloaded;
+    MATRIX_EXPECT_TRUE(reloaded.deserializeFromText(txt).isOk());
+    MATRIX_EXPECT_EQ(reloaded.name(), std::string(R"(My "Quoted" Scene)"));
+
+    const auto tmpScene = (std::filesystem::temp_directory_path() / "crest_atomic_test.matrixscene").string();
+    MATRIX_EXPECT_TRUE(scene.saveTextFile(tmpScene).isOk());
+    MATRIX_EXPECT_TRUE(!std::filesystem::exists(tmpScene + ".tmp"));
+    std::error_code ec;
+    std::filesystem::remove(tmpScene, ec);
+
+    // JobSystem shutdown must drain already-scheduled tasks so handles don't deadlock
+    Matrix::Jobs::JobSystem jobs;
+    jobs.initialize(2);
+    std::atomic<int> doneCount{0};
+    std::vector<Matrix::Jobs::JobHandle> handles;
+    for (int i = 0; i < 16; ++i) {
+        handles.push_back(jobs.schedule([&]() { doneCount.fetch_add(1); }));
+    }
+    jobs.shutdown();
+    for (const auto& h : handles) {
+        MATRIX_EXPECT_TRUE(h.isDone());
+    }
+    MATRIX_EXPECT_EQ(doneCount.load(), 16);
 }
 
 int main() {

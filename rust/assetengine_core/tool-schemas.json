@@ -1,0 +1,2918 @@
+{
+  "tools": [
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read complete mandatory UNSLOP protocol and workflow schemas. Use before every design task.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "assetengine_design_protocol",
+      "outputSchema": {
+        "required": [
+          "protocol"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Commit one justified style/direction after context, two concise critiques, research and three distinct concepts. Invalidates prior reviews.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "brief": {
+            "additionalProperties": false,
+            "properties": {
+              "alternative_critique": {
+                "items": {
+                  "maxLength": 16384,
+                  "minLength": 8,
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              "asset_strategy": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "assumptions": {
+                "items": {
+                  "maxLength": 16384,
+                  "minLength": 8,
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              "audience": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "composition": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "constraints": {
+                "items": {
+                  "maxLength": 16384,
+                  "minLength": 8,
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              "context": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "default_critique": {
+                "items": {
+                  "maxLength": 16384,
+                  "minLength": 8,
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              "directions": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "concept": {
+                      "maxLength": 16384,
+                      "minLength": 8,
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "suitability": {
+                      "maxLength": 16384,
+                      "minLength": 8,
+                      "type": "string"
+                    },
+                    "weakness": {
+                      "maxLength": 16384,
+                      "minLength": 8,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "concept",
+                    "suitability",
+                    "weakness"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 12,
+                "minItems": 3,
+                "type": "array"
+              },
+              "generator_fit": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "palette_reason": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "purpose": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "references": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "finding": {
+                      "maxLength": 16384,
+                      "minLength": 8,
+                      "type": "string"
+                    },
+                    "source": {
+                      "maxLength": 16384,
+                      "minLength": 8,
+                      "type": "string"
+                    },
+                    "usage_rights": {
+                      "maxLength": 16384,
+                      "minLength": 8,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "finding",
+                    "usage_rights"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              "research_limitations": {
+                "items": {
+                  "maxLength": 16384,
+                  "minLength": 8,
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              "selected_direction": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "selection_reason": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "signature": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "technique_justifications": {
+                "items": {
+                  "maxLength": 16384,
+                  "minLength": 8,
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              "typography_reason": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              }
+            },
+            "required": [
+              "alternative_critique",
+              "asset_strategy",
+              "assumptions",
+              "audience",
+              "composition",
+              "constraints",
+              "context",
+              "default_critique",
+              "directions",
+              "generator_fit",
+              "palette_reason",
+              "purpose",
+              "references",
+              "research_limitations",
+              "selected_direction",
+              "selection_reason",
+              "signature",
+              "technique_justifications",
+              "typography_reason"
+            ],
+            "type": "object"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "brief"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_design_commit",
+      "outputSchema": {
+        "required": [
+          "direction"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read current committed context and selected style/direction",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_design_direction",
+      "outputSchema": {
+        "required": [
+          "direction"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Record revision-specific inspection and fourteen evidence-backed final quality gates. Significant failures block final export.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "review": {
+            "additionalProperties": false,
+            "properties": {
+              "corrections": {
+                "items": {
+                  "maxLength": 16384,
+                  "minLength": 8,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "direction_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "findings": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "evidence": {
+                      "maxLength": 16384,
+                      "minLength": 8,
+                      "type": "string"
+                    },
+                    "gate": {
+                      "enum": [
+                        "logo_replacement",
+                        "gradient_removal",
+                        "typography_only",
+                        "asset_authenticity",
+                        "screenshot",
+                        "usability",
+                        "realism",
+                        "originality",
+                        "restraint",
+                        "context",
+                        "accessibility",
+                        "craftsmanship",
+                        "honesty",
+                        "professional_comparison"
+                      ]
+                    },
+                    "verdict": {
+                      "enum": [
+                        "pass",
+                        "fail",
+                        "not_evaluated",
+                        "not_applicable"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "gate",
+                    "verdict",
+                    "evidence"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 14,
+                "minItems": 14,
+                "type": "array"
+              },
+              "inspection": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "preview": {
+                "properties": {
+                  "bytes": {
+                    "type": "integer"
+                  },
+                  "media_type": {
+                    "const": "image/png"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "revision_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "revision_id",
+                  "path",
+                  "media_type",
+                  "sha256",
+                  "bytes"
+                ],
+                "type": "object"
+              },
+              "reviewer": {
+                "maxLength": 16384,
+                "minLength": 8,
+                "type": "string"
+              },
+              "unresolved": {
+                "items": {
+                  "maxLength": 16384,
+                  "minLength": 8,
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "direction_id",
+              "preview",
+              "reviewer",
+              "inspection",
+              "findings",
+              "corrections",
+              "unresolved"
+            ],
+            "type": "object"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "review"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_design_review",
+      "outputSchema": {
+        "required": [
+          "review"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Export unapproved intermediate SVG/PNG or scene/combat previews for actual visual inspection. Never a final delivery.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_preview",
+      "outputSchema": {
+        "required": [
+          "quality_state"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List original shooter UI components, sizes, slice insets, states and design tokens",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "assetengine_ui_catalog",
+      "outputSchema": {
+        "required": [
+          "catalog"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Generate a native shooter UI SVG with outlined typography; query ui_catalog for component IDs",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "spec": {
+            "additionalProperties": false,
+            "properties": {
+              "component": {
+                "type": "string"
+              },
+              "no_text": {
+                "default": false,
+                "type": "boolean"
+              },
+              "preview": {
+                "default": false,
+                "type": "boolean"
+              },
+              "state": {
+                "default": "normal",
+                "enum": [
+                  "normal",
+                  "hover",
+                  "pressed",
+                  "focus",
+                  "disabled",
+                  "active",
+                  "warning",
+                  "cooldown",
+                  "empty"
+                ]
+              }
+            },
+            "required": [
+              "component"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "spec"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_ui_generate",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List supported terrain, projections, biomes, scene props and layers",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "assetengine_scene_catalog",
+      "outputSchema": {
+        "required": [
+          "catalog"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Create a seeded top-down or side-view terrain/scene document with tile collisions and object/actor placement",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "spec": {
+            "additionalProperties": false,
+            "properties": {
+              "actors": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "archetype": {
+                      "enum": [
+                        "knight",
+                        "elf_ranger",
+                        "fire_mage",
+                        "dwarf_guardian",
+                        "orc_rogue"
+                      ]
+                    },
+                    "cell": {
+                      "items": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "facing": {
+                      "default": 1,
+                      "enum": [
+                        -1,
+                        1
+                      ]
+                    }
+                  },
+                  "required": [
+                    "archetype",
+                    "cell"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              "biome": {
+                "enum": [
+                  "forest",
+                  "desert",
+                  "snow",
+                  "volcanic"
+                ]
+              },
+              "columns": {
+                "default": 32,
+                "maximum": 48,
+                "minimum": 16,
+                "type": "integer"
+              },
+              "daytime": {
+                "default": "day",
+                "enum": [
+                  "dawn",
+                  "day",
+                  "dusk",
+                  "night"
+                ]
+              },
+              "density": {
+                "default": 64,
+                "maximum": 128,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "overrides": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cell": {
+                      "items": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "tile": {
+                      "enum": [
+                        "air",
+                        "grass",
+                        "sand",
+                        "snow",
+                        "ash",
+                        "water",
+                        "lava",
+                        "cliff",
+                        "path",
+                        "bridge"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "cell",
+                    "tile"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              "projection": {
+                "enum": [
+                  "top_down",
+                  "side_view"
+                ]
+              },
+              "props": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cell": {
+                      "items": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "kind": {
+                      "enum": [
+                        "tree",
+                        "rock",
+                        "bush",
+                        "house",
+                        "ruins",
+                        "campfire",
+                        "crystal",
+                        "chest",
+                        "flowers"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "cell"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 64,
+                "type": "array"
+              },
+              "rows": {
+                "default": 20,
+                "maximum": 32,
+                "minimum": 12,
+                "type": "integer"
+              },
+              "seed": {
+                "maximum": 4294967295,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "tile_size": {
+                "default": 32,
+                "enum": [
+                  32,
+                  48
+                ]
+              }
+            },
+            "required": [
+              "projection",
+              "biome",
+              "seed"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "spec"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_scene_generate",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read a scene specification, tile/collision grids, placements and spawn/exit cells",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_scene_read",
+      "outputSchema": {
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Create a normal editable SVG asset from a scene or one scene layer",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "layer": {
+            "default": "composite",
+            "enum": [
+              "composite",
+              "background",
+              "far",
+              "mid",
+              "terrain",
+              "objects",
+              "actors"
+            ]
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_scene_render",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Find a four-neighbor collision-aware top-down route; rejects side-view platform navigation",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "end": {
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "start": {
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "asset_id",
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_scene_path",
+      "outputSchema": {
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Create reusable terrain autotile variants or a transparent prop atlas for a biome/projection",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "biome": {
+            "enum": [
+              "forest",
+              "desert",
+              "snow",
+              "volcanic"
+            ]
+          },
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "projection": {
+            "enum": [
+              "top_down",
+              "side_view"
+            ]
+          },
+          "props": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "biome",
+          "projection"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_scene_atlas",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List built-in weapons, configurable move definitions, effects and motion clips",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "assetengine_combat_catalog",
+      "outputSchema": {
+        "required": [
+          "catalog"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Run a bounded deterministic team fight and persist its replay as a versioned structured asset",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "spec": {
+            "additionalProperties": false,
+            "properties": {
+              "commands": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "oneOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "destination": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "x": {
+                                  "maximum": 600,
+                                  "minimum": 40,
+                                  "type": "integer"
+                                },
+                                "y": {
+                                  "maximum": 336,
+                                  "minimum": 130,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "x",
+                                "y"
+                              ],
+                              "type": "object"
+                            },
+                            "type": {
+                              "const": "move"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "destination"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "type": {
+                              "const": "stop"
+                            }
+                          },
+                          "required": [
+                            "type"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "destination": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "x": {
+                                  "maximum": 600,
+                                  "minimum": 40,
+                                  "type": "integer"
+                                },
+                                "y": {
+                                  "maximum": 336,
+                                  "minimum": 130,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "x",
+                                "y"
+                              ],
+                              "type": "object"
+                            },
+                            "move_id": {
+                              "pattern": "^[A-Za-z0-9_]{1,32}$",
+                              "type": "string"
+                            },
+                            "target": {
+                              "pattern": "^[A-Za-z0-9_]{1,32}$",
+                              "type": "string"
+                            },
+                            "type": {
+                              "const": "use_move"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "move_id"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "actor": {
+                      "pattern": "^[A-Za-z0-9_]{1,32}$",
+                      "type": "string"
+                    },
+                    "tick": {
+                      "maximum": 399,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "tick",
+                    "actor",
+                    "action"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              "fighters": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "archetype": {
+                      "enum": [
+                        "knight",
+                        "elf_ranger",
+                        "fire_mage",
+                        "dwarf_guardian",
+                        "orc_rogue"
+                      ]
+                    },
+                    "armor": {
+                      "default": 0,
+                      "maximum": 40,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "controller": {
+                      "default": "scripted",
+                      "enum": [
+                        "scripted",
+                        "aggressive",
+                        "support"
+                      ]
+                    },
+                    "health": {
+                      "default": 120,
+                      "maximum": 500,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "id": {
+                      "pattern": "^[A-Za-z0-9_]{1,32}$",
+                      "type": "string"
+                    },
+                    "position": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "x": {
+                          "maximum": 600,
+                          "minimum": 40,
+                          "type": "integer"
+                        },
+                        "y": {
+                          "maximum": 336,
+                          "minimum": 130,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "type": "object"
+                    },
+                    "speed": {
+                      "default": 5,
+                      "maximum": 16,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "team": {
+                      "maximum": 3,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "team",
+                    "archetype",
+                    "position"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 8,
+                "minItems": 2,
+                "type": "array"
+              },
+              "max_ticks": {
+                "default": 200,
+                "maximum": 400,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "moves": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cooldown": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "damage": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "duration": {
+                      "maximum": 100,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "effect": {
+                      "enum": [
+                        "slash",
+                        "fire",
+                        "spark",
+                        "shockwave",
+                        "heal",
+                        "shield",
+                        "smoke",
+                        "arrow"
+                      ]
+                    },
+                    "id": {
+                      "pattern": "^[A-Za-z0-9_]{1,32}$",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "melee",
+                        "projectile",
+                        "area",
+                        "guard",
+                        "heal",
+                        "dash"
+                      ]
+                    },
+                    "knockback": {
+                      "maximum": 40,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "projectile_speed": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "radius": {
+                      "maximum": 200,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "range": {
+                      "maximum": 600,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "recovery": {
+                      "maximum": 80,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "stamina": {
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "stun": {
+                      "maximum": 20,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "weapon": {
+                      "enum": [
+                        null,
+                        "sword",
+                        "bow",
+                        "staff",
+                        "hammer",
+                        "daggers"
+                      ]
+                    },
+                    "windup": {
+                      "maximum": 40,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "weapon",
+                    "damage",
+                    "range",
+                    "radius",
+                    "windup",
+                    "recovery",
+                    "cooldown",
+                    "stamina",
+                    "projectile_speed",
+                    "knockback",
+                    "stun",
+                    "duration",
+                    "effect"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 24,
+                "type": "array"
+              }
+            },
+            "required": [
+              "fighters"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "spec"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_combat_simulate",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read a persisted combat replay, its input specification, snapshots and events",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_combat_read",
+      "outputSchema": {
+        "required": [
+          "document"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Create an editable SVG asset for a tick of a persisted combat replay",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tick": {
+            "maximum": 400,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id",
+          "tick"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_combat_frame",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Generate native effects, weapons or character movement atlases; returns cell/timing metadata",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "archetype": {
+            "enum": [
+              "knight",
+              "elf_ranger",
+              "fire_mage",
+              "dwarf_guardian",
+              "orc_rogue"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "effects",
+              "weapons",
+              "motions"
+            ]
+          },
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_combat_assets",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Procedurally create an editable fantasy character sheet with 32 frames: idle, walk, attack, ability. Returns asset and frame metadata. No AI provider is used.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "spec": {
+            "additionalProperties": false,
+            "properties": {
+              "archetype": {
+                "enum": [
+                  "knight",
+                  "elf_ranger",
+                  "fire_mage",
+                  "dwarf_guardian",
+                  "orc_rogue"
+                ],
+                "type": "string"
+              },
+              "frame_size": {
+                "default": 128,
+                "enum": [
+                  64,
+                  128,
+                  256
+                ],
+                "type": "integer"
+              }
+            },
+            "required": [
+              "archetype"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "spec"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_sprites_generate",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": true,
+        "assetengine/execution": "durable-background-job",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Queue a render/export of a pinned revision; MCP workers execute in the background",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "render",
+              "export",
+              "combat_export",
+              "scene_export",
+              "draft_export",
+              "combat_preview",
+              "scene_preview"
+            ],
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "timeout_ms": {
+            "default": 30000,
+            "maximum": 60000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_job_submit",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "additionalProperties": false,
+            "properties": {
+              "artifacts": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytes": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "media_type": {
+                      "enum": [
+                        "image/png",
+                        "image/svg+xml",
+                        "application/json",
+                        "image/gif",
+                        "text/html",
+                        "text/csv"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "quality_state": {
+                      "enum": [
+                        "DRAFT_NOT_APPROVED",
+                        "REVIEWED"
+                      ]
+                    },
+                    "revision_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "revision_id",
+                    "path",
+                    "media_type",
+                    "sha256",
+                    "bytes"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "asset_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "created_at_ms": {
+                "type": "integer"
+              },
+              "deadline_ms": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "error": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "render",
+                  "export",
+                  "combat_export",
+                  "scene_export",
+                  "draft_export",
+                  "combat_preview",
+                  "scene_preview"
+                ]
+              },
+              "progress": {
+                "enum": [
+                  0,
+                  10,
+                  100
+                ]
+              },
+              "revision_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "schema_version": {
+                "const": 1
+              },
+              "state": {
+                "enum": [
+                  "queued",
+                  "running",
+                  "cancel_requested",
+                  "succeeded",
+                  "failed",
+                  "cancelled",
+                  "timed_out"
+                ]
+              },
+              "timeout_ms": {
+                "maximum": 60000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "updated_at_ms": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "schema_version",
+              "id",
+              "asset_id",
+              "revision_id",
+              "kind",
+              "state",
+              "created_at_ms",
+              "updated_at_ms",
+              "timeout_ms",
+              "deadline_ms",
+              "progress",
+              "artifacts",
+              "error"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read persisted job state, stage progress, errors and published artifact paths",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_job_status",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "additionalProperties": false,
+            "properties": {
+              "artifacts": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytes": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "media_type": {
+                      "enum": [
+                        "image/png",
+                        "image/svg+xml",
+                        "application/json",
+                        "image/gif",
+                        "text/html",
+                        "text/csv"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "quality_state": {
+                      "enum": [
+                        "DRAFT_NOT_APPROVED",
+                        "REVIEWED"
+                      ]
+                    },
+                    "revision_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "revision_id",
+                    "path",
+                    "media_type",
+                    "sha256",
+                    "bytes"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "asset_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "created_at_ms": {
+                "type": "integer"
+              },
+              "deadline_ms": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "error": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "render",
+                  "export",
+                  "combat_export",
+                  "scene_export",
+                  "draft_export",
+                  "combat_preview",
+                  "scene_preview"
+                ]
+              },
+              "progress": {
+                "enum": [
+                  0,
+                  10,
+                  100
+                ]
+              },
+              "revision_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "schema_version": {
+                "const": 1
+              },
+              "state": {
+                "enum": [
+                  "queued",
+                  "running",
+                  "cancel_requested",
+                  "succeeded",
+                  "failed",
+                  "cancelled",
+                  "timed_out"
+                ]
+              },
+              "timeout_ms": {
+                "maximum": 60000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "updated_at_ms": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "schema_version",
+              "id",
+              "asset_id",
+              "revision_id",
+              "kind",
+              "state",
+              "created_at_ms",
+              "updated_at_ms",
+              "timeout_ms",
+              "deadline_ms",
+              "progress",
+              "artifacts",
+              "error"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Cancel queued/running work and fence result publication; terminal jobs are unchanged",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_job_cancel",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "additionalProperties": false,
+            "properties": {
+              "artifacts": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytes": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "media_type": {
+                      "enum": [
+                        "image/png",
+                        "image/svg+xml",
+                        "application/json",
+                        "image/gif",
+                        "text/html",
+                        "text/csv"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "quality_state": {
+                      "enum": [
+                        "DRAFT_NOT_APPROVED",
+                        "REVIEWED"
+                      ]
+                    },
+                    "revision_id": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "pattern": "^[0-9a-f]{64}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "revision_id",
+                    "path",
+                    "media_type",
+                    "sha256",
+                    "bytes"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "asset_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "created_at_ms": {
+                "type": "integer"
+              },
+              "deadline_ms": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "error": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "render",
+                  "export",
+                  "combat_export",
+                  "scene_export",
+                  "draft_export",
+                  "combat_preview",
+                  "scene_preview"
+                ]
+              },
+              "progress": {
+                "enum": [
+                  0,
+                  10,
+                  100
+                ]
+              },
+              "revision_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "schema_version": {
+                "const": 1
+              },
+              "state": {
+                "enum": [
+                  "queued",
+                  "running",
+                  "cancel_requested",
+                  "succeeded",
+                  "failed",
+                  "cancelled",
+                  "timed_out"
+                ]
+              },
+              "timeout_ms": {
+                "maximum": 60000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "updated_at_ms": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "schema_version",
+              "id",
+              "asset_id",
+              "revision_id",
+              "kind",
+              "state",
+              "created_at_ms",
+              "updated_at_ms",
+              "timeout_ms",
+              "deadline_ms",
+              "progress",
+              "artifacts",
+              "error"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List up to 100 recent jobs, optionally filtered by state",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "cancel_requested",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "timed_out"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "assetengine_job_list",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "jobs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "artifacts": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "bytes": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "media_type": {
+                        "enum": [
+                          "image/png",
+                          "image/svg+xml",
+                          "application/json",
+                          "image/gif",
+                          "text/html",
+                          "text/csv"
+                        ]
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "quality_state": {
+                        "enum": [
+                          "DRAFT_NOT_APPROVED",
+                          "REVIEWED"
+                        ]
+                      },
+                      "revision_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "pattern": "^[0-9a-f]{64}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "revision_id",
+                      "path",
+                      "media_type",
+                      "sha256",
+                      "bytes"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "asset_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "created_at_ms": {
+                  "type": "integer"
+                },
+                "deadline_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "render",
+                    "export",
+                    "combat_export",
+                    "scene_export",
+                    "draft_export",
+                    "combat_preview",
+                    "scene_preview"
+                  ]
+                },
+                "progress": {
+                  "enum": [
+                    0,
+                    10,
+                    100
+                  ]
+                },
+                "revision_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "schema_version": {
+                  "const": 1
+                },
+                "state": {
+                  "enum": [
+                    "queued",
+                    "running",
+                    "cancel_requested",
+                    "succeeded",
+                    "failed",
+                    "cancelled",
+                    "timed_out"
+                  ]
+                },
+                "timeout_ms": {
+                  "maximum": 60000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "updated_at_ms": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "schema_version",
+                "id",
+                "asset_id",
+                "revision_id",
+                "kind",
+                "state",
+                "created_at_ms",
+                "updated_at_ms",
+                "timeout_ms",
+                "deadline_ms",
+                "progress",
+                "artifacts",
+                "error"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "jobs"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Create a persistent project",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_project_create",
+      "outputSchema": {
+        "required": [
+          "project"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read a project by ID",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_project_open",
+      "outputSchema": {
+        "required": [
+          "project"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Create a validated static SVG with its initial revision",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "svg": {
+            "maxLength": 1048576,
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "svg"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_create",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Replace SVG source with optimistic revision control",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expected_revision": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "svg": {
+            "maxLength": 1048576,
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "expected_revision",
+          "svg",
+          "message"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_modify",
+      "outputSchema": {
+        "required": [
+          "revision"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Read immutable SVG source and provenance",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_read",
+      "outputSchema": {
+        "required": [
+          "revision"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Inspect source dimensions, current head and selected revision",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_inspect",
+      "outputSchema": {
+        "required": [
+          "asset"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Render the selected revision to a real PNG artifact",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_render",
+      "outputSchema": {
+        "required": [
+          "artifact"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Run deterministic SVG validation; visual quality is not evaluated",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_validate",
+      "outputSchema": {
+        "required": [
+          "validation"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Export the selected revision as SVG and PNG files",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_export",
+      "outputSchema": {
+        "required": [
+          "artifacts"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List immutable revisions newest first",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_history",
+      "outputSchema": {
+        "required": [
+          "revisions"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:read",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Compare source hashes and dimensions; no subjective score",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "left_revision": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "right_revision": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "left_revision",
+          "right_revision"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_compare",
+      "outputSchema": {
+        "required": [
+          "source_changed"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "_meta": {
+        "assetengine/cancellation": false,
+        "assetengine/execution": "synchronous-bounded-local",
+        "assetengine/permission": "project:write",
+        "assetengine/schemaVersion": 1
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Restore an earlier source as a new revision",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expected_revision": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "target_revision": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "expected_revision",
+          "target_revision"
+        ],
+        "type": "object"
+      },
+      "name": "assetengine_asset_rollback",
+      "outputSchema": {
+        "required": [
+          "revision"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

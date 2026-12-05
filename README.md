@@ -159,9 +159,8 @@ Grab **`CREST-v0.1.0-win64.zip`** from the [Releases page](https://github.com/ku
 # Launch the CREST Visual Editor (2D/3D Viewport + Sound Studio)
 .\bin\matrix_editor.exe
 
-# Or run the UI Showcase / Mortal 2D sample / standalone player
+# Or run the UI Showcase sample / standalone player
 .\bin\matrix_sample_ui_showcase.exe
-.\bin\mortal2d.exe
 .\bin\matrix_player.exe --sample --headless --frames 60
 ```
 
@@ -174,7 +173,7 @@ Grab **`CREST-v0.1.0-win64.zip`** from the [Releases page](https://github.com/ku
 git clone https://github.com/kushal-at/Matrix-Engine-Legacy.git CREST
 cd CREST
 
-# Full C++20 (/W4 /WX) + Direct3D 12 + Rust build + 15/15 CTest + Cargo FFI verification
+# Full C++20 (/W4 /WX) + Direct3D 12 + Rust build + 13/13 CTest + Cargo FFI verification
 ./scripts/build_and_test.ps1 -Preset win-msvc-relwithdebinfo -SkipWindowTest
 ```
 
@@ -211,8 +210,8 @@ CREST/
 │   ├── matrix_serializer    # Deterministic binary serialization helpers
 │   ├── matrix_cli           # `matrix` CLI (`new`, `pack`, `play`, `smoke`, `sfx`)
 │   └── matrix_editor        # CREST Visual Editor (egui/wgpu + Sound Studio)
-├── examples/                # Sample applications (basic_window, pong, platformer, physics_sandbox, ui_showcase, procedural_world, mortal2d)
-├── tests/                   # 15 CTest suites (unit, FrostCrest VFX, D3D12 offscreen skinning/UI, fuzz parsers, runtime loop)
+├── examples/                # Sample applications (basic_window, physics_sandbox, ui_showcase)
+├── tests/                   # 13 CTest suites (unit, FrostCrest VFX, D3D12 offscreen skinning/UI, fuzz parsers, runtime loop)
 ├── benchmarks/              # ECS, Renderer2D & FrostCrest throughput benchmarks
 └── docs/                    # Architecture, C ABI, Build, Benchmarks & Risk documentation
 ```

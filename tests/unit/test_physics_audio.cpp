@@ -4,6 +4,9 @@
 #include "matrix/physics2d/physics2d.hpp"
 
 #include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <vector>
 
 MATRIX_TEST(physics2d_gravity_collision_raycast_and_triggers) {
@@ -197,6 +200,132 @@ MATRIX_TEST(physics_rotated_poly_circle_raycast_and_friction_torque) {
         spinPhys->step(1.0f / 60.0f);
     }
     MATRIX_EXPECT_TRUE(std::abs(spinPhys->rotation(spinner)) > 1e-3f);
+}
+
+MATRIX_TEST(physics2d_wide_floor_contact_no_torque_ccd_and_callback_reallocation) {
+    auto phys = Matrix::Physics2D::createPhysicsWorld2D({{0.0f, 600.0f}, 6, 2, 0.1f});
+
+    Matrix::Physics2D::RigidBodyDesc floorDesc;
+    floorDesc.type = Matrix::Physics2D::BodyType::Static;
+    floorDesc.position = {0.0f, 100.0f};
+    Matrix::Physics2D::ColliderShape2D floorShape;
+    floorShape.type = Matrix::Physics2D::ShapeType::Box;
+    floorShape.halfExtents = {1000.0f, 20.0f};
+    floorDesc.shapes.push_back(floorShape);
+    (void)phys->createBody(floorDesc);
+
+    // Drop a small box far off-center horizontally (+450px); true contact must be near x=450,
+    // not the midpoint (225, 80), and angular velocity/rotation must stay zero.
+    Matrix::Physics2D::RigidBodyDesc boxDesc;
+    boxDesc.type = Matrix::Physics2D::BodyType::Dynamic;
+    boxDesc.position = {450.0f, 55.0f};
+    Matrix::Physics2D::ColliderShape2D boxShape;
+    boxShape.type = Matrix::Physics2D::ShapeType::Box;
+    boxShape.halfExtents = {12.0f, 12.0f};
+    boxShape.material.restitution = 0.0f;
+    boxDesc.shapes.push_back(boxShape);
+    const auto box = phys->createBody(boxDesc);
+
+    Matrix::Vec2 firstContact{};
+    bool sawEnter = false;
+    phys->setCollisionEnterCallback([&](const Matrix::Physics2D::ContactEvent& ev) {
+        if (!sawEnter) {
+            sawEnter = true;
+            firstContact = ev.point;
+            // Force bodies_ reallocation from inside callback to confirm zero UAF
+            for (int k = 0; k < 64; ++k) {
+                Matrix::Physics2D::RigidBodyDesc extra;
+                extra.type = Matrix::Physics2D::BodyType::Static;
+                extra.position = {2000.0f + static_cast<float>(k) * 50.0f, 500.0f};
+                (void)phys->createBody(extra);
+            }
+        }
+    });
+
+    for (int i = 0; i < 45; ++i) {
+        phys->step(1.0f / 60.0f);
+    }
+    MATRIX_EXPECT_TRUE(sawEnter);
+    MATRIX_EXPECT_TRUE(std::abs(firstContact.x - 450.0f) < 15.0f);
+    MATRIX_EXPECT_TRUE(std::abs(phys->rotation(box)) < 0.02f);
+
+    // Swept CCD body must not tunnel straight through a thin wall in a single fast step.
+    auto ccdPhys = Matrix::Physics2D::createPhysicsWorld2D({{0.0f, 0.0f}, 6, 2, 0.1f});
+    Matrix::Physics2D::RigidBodyDesc wallDesc;
+    wallDesc.type = Matrix::Physics2D::BodyType::Static;
+    wallDesc.position = {80.0f, 0.0f};
+    Matrix::Physics2D::ColliderShape2D wallShape;
+    wallShape.type = Matrix::Physics2D::ShapeType::Box;
+    wallShape.halfExtents = {5.0f, 100.0f};
+    wallDesc.shapes.push_back(wallShape);
+    (void)ccdPhys->createBody(wallDesc);
+
+    Matrix::Physics2D::RigidBodyDesc bulletDesc;
+    bulletDesc.type = Matrix::Physics2D::BodyType::Dynamic;
+    bulletDesc.continuousCollision = true;
+    bulletDesc.position = {0.0f, 0.0f};
+    bulletDesc.linearVelocity = {12000.0f, 0.0f}; // +200 px per 1/60s step -> would jump past x=85 without CCD
+    Matrix::Physics2D::ColliderShape2D bShape;
+    bShape.type = Matrix::Physics2D::ShapeType::Circle;
+    bShape.radius = 4.0f;
+    bulletDesc.shapes.push_back(bShape);
+    const auto bullet = ccdPhys->createBody(bulletDesc);
+    ccdPhys->step(1.0f / 60.0f);
+    MATRIX_EXPECT_TRUE(ccdPhys->position(bullet).x < 82.0f);
+}
+
+MATRIX_TEST(audio_wav_zero_sample_rate_and_spatial3d_position_update) {
+    Matrix::Audio::AudioEngine audio;
+    MATRIX_EXPECT_TRUE(audio.initialize(true).isOk());
+
+    // Build a malformed WAV with sampleRate == 0 and verify loadWavFile rejects it cleanly
+    const auto tmpPath = (std::filesystem::temp_directory_path() / "crest_bad_zero_rate.wav").string();
+    {
+        std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+        const std::uint8_t badWav[44] = {
+            'R','I','F','F', 36,0,0,0, 'W','A','V','E',
+            'f','m','t',' ', 16,0,0,0, 1,0, 1,0, 0,0,0,0, 0,0,0,0, 2,0, 16,0,
+            'd','a','t','a', 4,0,0,0
+        };
+        out.write(reinterpret_cast<const char*>(badWav), sizeof(badWav));
+        const std::uint32_t sampleData = 0x10001000u;
+        out.write(reinterpret_cast<const char*>(&sampleData), 4);
+    }
+    const auto badRes = audio.loadWavFile(tmpPath);
+    std::error_code ec;
+    std::filesystem::remove(tmpPath, ec);
+    MATRIX_EXPECT_TRUE(!badRes.isOk());
+
+    // Register steady DC/sine clip and verify updateVoiceSpatial3D pans from Left to Right ear
+    Matrix::Audio::SoundClip clip;
+    clip.sampleRate = 48000;
+    clip.channels = 1;
+    clip.samples.assign(4800, 0.5f);
+    const auto h = audio.registerClip(std::move(clip));
+    MATRIX_EXPECT_TRUE(h.isValid());
+
+    audio.setListener3D({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f});
+    Matrix::Audio::PlayParams p;
+    p.spatial3D = true;
+    p.position3D = {-10.0f, 0.0f, 0.0f};
+    p.maxDistance = 50.0f;
+    p.loop = true;
+    const auto vh = audio.play(h, p);
+    MATRIX_EXPECT_TRUE(vh.isValid());
+
+    std::vector<float> buf(512u * 2u, 0.0f);
+    audio.mixStereoFrames(buf.data(), 512u);
+    float absL1 = std::abs(buf[256u * 2u + 0u]);
+    float absR1 = std::abs(buf[256u * 2u + 1u]);
+    MATRIX_EXPECT_TRUE(absL1 > absR1);
+
+    // Move voice to opposite ear and verify pan follows
+    audio.updateVoiceSpatial3D(vh, {10.0f, 0.0f, 0.0f}, 1.0f, 1.0f);
+    audio.mixStereoFrames(buf.data(), 512u);
+    float absL2 = std::abs(buf[256u * 2u + 0u]);
+    float absR2 = std::abs(buf[256u * 2u + 1u]);
+    MATRIX_EXPECT_TRUE(absR2 > absL2);
+    audio.shutdown();
 }
 
 int main() {

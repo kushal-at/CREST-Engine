@@ -1,0 +1,120 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "corrections": {
+      "items": {
+        "maxLength": 16384,
+        "minLength": 8,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "direction_id": {
+      "format": "uuid",
+      "type": "string"
+    },
+    "findings": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "maxLength": 16384,
+            "minLength": 8,
+            "type": "string"
+          },
+          "gate": {
+            "enum": [
+              "logo_replacement",
+              "gradient_removal",
+              "typography_only",
+              "asset_authenticity",
+              "screenshot",
+              "usability",
+              "realism",
+              "originality",
+              "restraint",
+              "context",
+              "accessibility",
+              "craftsmanship",
+              "honesty",
+              "professional_comparison"
+            ]
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "not_evaluated",
+              "not_applicable"
+            ]
+          }
+        },
+        "required": [
+          "gate",
+          "verdict",
+          "evidence"
+        ],
+        "type": "object"
+      },
+      "maxItems": 14,
+      "minItems": 14,
+      "type": "array"
+    },
+    "inspection": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "preview": {
+      "properties": {
+        "bytes": {
+          "type": "integer"
+        },
+        "media_type": {
+          "const": "image/png"
+        },
+        "path": {
+          "type": "string"
+        },
+        "revision_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision_id",
+        "path",
+        "media_type",
+        "sha256",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "reviewer": {
+      "maxLength": 16384,
+      "minLength": 8,
+      "type": "string"
+    },
+    "unresolved": {
+      "items": {
+        "maxLength": 16384,
+        "minLength": 8,
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "direction_id",
+    "preview",
+    "reviewer",
+    "inspection",
+    "findings",
+    "corrections",
+    "unresolved"
+  ],
+  "type": "object"
+}

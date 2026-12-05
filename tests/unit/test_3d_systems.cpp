@@ -702,6 +702,232 @@ MATRIX_TEST(math3d_inverse_ray_sphere_and_camera_projection) {
     MATRIX_EXPECT_TRUE(Matrix::Math3D::intersectRaySphere(rayOrig, rayDir, {1.5f, 1.7f, 12.0f}, 0.1f, 20.0f, hitT));
 }
 
+MATRIX_TEST(physics3d_sap_broadphase_sparse_and_recycled_pair_events) {
+    auto world = Matrix::Physics3D::createPhysicsWorld3D();
+
+    int enterCount = 0;
+    int exitCount = 0;
+    world->setCollisionEnterCallback([&](const Matrix::Physics3D::ContactEvent3D&) { ++enterCount; });
+    world->setCollisionExitCallback([&](const Matrix::Physics3D::ContactEvent3D&) { ++exitCount; });
+
+    // Create 300 separated static boxes along X to exercise sweep-and-prune early-out
+    for (int i = 0; i < 300; ++i) {
+        Matrix::Physics3D::RigidBody3DDesc sDesc;
+        sDesc.type = Matrix::Physics3D::BodyType3D::Static;
+        sDesc.position = {static_cast<float>(i) * 5.0f + 100.0f, 0.0f, 0.0f};
+        (void)world->createBody(sDesc);
+    }
+
+    // Add two touching spheres near origin and then destroy & recycle slot B immediately
+    Matrix::Physics3D::RigidBody3DDesc dynA;
+    dynA.type = Matrix::Physics3D::BodyType3D::Dynamic;
+    dynA.gravityScale = 0.0f;
+    dynA.position = {0.0f, 0.0f, 0.0f};
+    dynA.shapes.push_back({Matrix::Physics3D::ShapeType3D::Sphere, {}, {}, 1.0f});
+    const auto a = world->createBody(dynA);
+
+    Matrix::Physics3D::RigidBody3DDesc dynB = dynA;
+    dynB.position = {1.5f, 0.0f, 0.0f};
+    const auto b1 = world->createBody(dynB);
+
+    world->step(1.0f / 60.0f);
+    MATRIX_EXPECT_EQ(enterCount, 1);
+
+    // Destroy b1 and immediately allocate b2 reusing b1's slot ID with bumped generation
+    world->destroyBody(b1);
+    const auto b2 = world->createBody(dynB);
+    MATRIX_EXPECT_EQ(b2.id, b1.id);
+    MATRIX_EXPECT_TRUE(b2.generation != b1.generation);
+
+    world->step(1.0f / 60.0f);
+    // b1 exited and b2 entered as distinct generational pair
+    MATRIX_EXPECT_EQ(exitCount, 1);
+    MATRIX_EXPECT_EQ(enterCount, 2);
+    MATRIX_EXPECT_TRUE(world->isBodyValid(a) && world->isBodyValid(b2));
+}
+
+MATRIX_TEST(physics3d_wide_floor_contact_no_false_torque_and_callback_safety) {
+    auto world = Matrix::Physics3D::createPhysicsWorld3D({{0.0f, -9.81f, 0.0f}, 8, 2, 0.05f});
+
+    Matrix::Physics3D::RigidBody3DDesc floorDesc;
+    floorDesc.type = Matrix::Physics3D::BodyType3D::Static;
+    floorDesc.position = {0.0f, 0.0f, 0.0f};
+    floorDesc.shapes.push_back({Matrix::Physics3D::ShapeType3D::Box, {}, {100.0f, 0.5f, 100.0f}});
+    (void)world->createBody(floorDesc);
+
+    // Drop a small cube far from floor origin; contact point must be near (40, 0.5, -25), not midpoint (20, 0.5, -12.5).
+    Matrix::Physics3D::RigidBody3DDesc cubeDesc;
+    cubeDesc.type = Matrix::Physics3D::BodyType3D::Dynamic;
+    cubeDesc.position = {40.0f, 1.05f, -25.0f};
+    Matrix::Physics3D::ColliderShape3D cubeShape;
+    cubeShape.type = Matrix::Physics3D::ShapeType3D::Box;
+    cubeShape.halfExtents = {0.5f, 0.5f, 0.5f};
+    cubeShape.material.restitution = 0.0f;
+    cubeDesc.shapes.push_back(cubeShape);
+    const auto cube = world->createBody(cubeDesc);
+
+    Matrix::Vec3 contactPt{};
+    bool sawEnter = false;
+    world->setCollisionEnterCallback([&](const Matrix::Physics3D::ContactEvent3D& ev) {
+        if (!sawEnter) {
+            sawEnter = true;
+            contactPt = ev.point;
+            for (int k = 0; k < 64; ++k) {
+                Matrix::Physics3D::RigidBody3DDesc extra;
+                extra.type = Matrix::Physics3D::BodyType3D::Static;
+                extra.position = {500.0f + static_cast<float>(k) * 5.0f, 0.0f, 0.0f};
+                (void)world->createBody(extra);
+            }
+        }
+    });
+
+    for (int i = 0; i < 20; ++i) {
+        world->step(1.0f / 60.0f);
+    }
+    MATRIX_EXPECT_TRUE(sawEnter);
+    MATRIX_EXPECT_TRUE(std::abs(contactPt.x - 40.0f) < 1.0f);
+    MATRIX_EXPECT_TRUE(std::abs(contactPt.z - (-25.0f)) < 1.0f);
+    const auto rotAngles = world->rotation(cube).toEulerRadians();
+    MATRIX_EXPECT_TRUE(rotAngles.length() < 0.05f);
+}
+
+MATRIX_TEST(obj_vertex_dedup_and_glb_parser_hardening) {
+    // Shared quad vertices in OBJ must be deduplicated into 4 vertices + 6 indices
+    const char* objSrc =
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n"
+        "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+        "vn 0 0 1\n"
+        "f 1/1/1 2/2/1 3/3/1\n"
+        "f 1/1/1 3/3/1 4/4/1\n";
+    const auto objRes = Matrix::MeshBuilder::loadObjFromMemory(
+        reinterpret_cast<const std::uint8_t*>(objSrc), std::strlen(objSrc));
+    MATRIX_EXPECT_TRUE(objRes.isOk());
+    MATRIX_EXPECT_EQ(objRes.value().vertices.size(), std::size_t{4});
+    MATRIX_EXPECT_EQ(objRes.value().indices.size(), std::size_t{6});
+
+    auto makeGlb = [](const std::string& jsonStr, const std::vector<std::uint8_t>& bin) {
+        std::string paddedJson = jsonStr;
+        while ((paddedJson.size() & 3u) != 0u) paddedJson.push_back(' ');
+        std::vector<std::uint8_t> binPadded = bin;
+        while ((binPadded.size() & 3u) != 0u) binPadded.push_back(0u);
+        std::vector<std::uint8_t> out;
+        auto pushU32 = [&](std::uint32_t v) {
+            out.push_back(static_cast<std::uint8_t>(v & 0xFFu));
+            out.push_back(static_cast<std::uint8_t>((v >> 8u) & 0xFFu));
+            out.push_back(static_cast<std::uint8_t>((v >> 16u) & 0xFFu));
+            out.push_back(static_cast<std::uint8_t>((v >> 24u) & 0xFFu));
+        };
+        const std::uint32_t totalLen = static_cast<std::uint32_t>(
+            12u + 8u + paddedJson.size() + 8u + binPadded.size());
+        pushU32(0x46546C67u);
+        pushU32(2u);
+        pushU32(totalLen);
+        pushU32(static_cast<std::uint32_t>(paddedJson.size()));
+        pushU32(0x4E4F534Au);
+        out.insert(out.end(), paddedJson.begin(), paddedJson.end());
+        pushU32(static_cast<std::uint32_t>(binPadded.size()));
+        pushU32(0x004E4942u);
+        out.insert(out.end(), binPadded.begin(), binPadded.end());
+        return out;
+    };
+
+    const std::vector<std::uint8_t> dummyBin(64u, 0u);
+    // 1. Negative byteStride must be rejected cleanly
+    const auto negStrideGlb = makeGlb(
+        R"({"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],)"
+        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36,"byteStride":-4}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]})",
+        dummyBin);
+    MATRIX_EXPECT_TRUE(!Matrix::MeshBuilder::loadGlbFromMemory(negStrideGlb.data(), negStrideGlb.size()).isOk());
+
+    // 2. Diamond DAG of depth 32 must finish instantaneously in O(V), never hang O(2^32)
+    std::string dagNodes = R"("nodes":[)";
+    for (int i = 0; i < 32; ++i) {
+        if (i > 0) dagNodes += ",";
+        if (i + 1 < 32) {
+            dagNodes += "{\"children\":[" + std::to_string(i + 1) + "," + std::to_string(i + 1) + "]}";
+        } else {
+            dagNodes += "{\"mesh\":0}";
+        }
+    }
+    dagNodes += "]";
+    const auto dagGlb = makeGlb(
+        std::string(R"({"scenes":[{"nodes":[0]}],)") + dagNodes +
+        R"(,"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],)"
+        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]})",
+        dummyBin);
+    const auto dagRes = Matrix::MeshBuilder::loadGlbFromMemory(dagGlb.data(), dagGlb.size());
+    MATRIX_EXPECT_TRUE(dagRes.isOk());
+    MATRIX_EXPECT_EQ(dagRes.value().size(), std::size_t{1});
+
+    // 3. Invalid 0x hex number in JSON must be rejected
+    const auto hexGlb = makeGlb(R"({"asset":{"version":"2.0"},"accessors":[{"count":0x10}]})", dummyBin);
+    MATRIX_EXPECT_TRUE(!Matrix::MeshBuilder::loadGlbFromMemory(hexGlb.data(), hexGlb.size()).isOk());
+}
+
+MATRIX_TEST(physics3d_torque_force_at_point_and_spatial_grid_raycast) {
+    auto world = Matrix::Physics3D::createPhysicsWorld3D({{0.0f, 0.0f, 0.0f}, 8, 3, 0.0f});
+
+    // Populate a sparse city grid of 121 static boxes across XZ
+    Matrix::Physics3D::BodyHandle3D targetBlock{};
+    for (int gz = -5; gz <= 5; ++gz) {
+        for (int gx = -5; gx <= 5; ++gx) {
+            Matrix::Physics3D::ColliderShape3D cs;
+            cs.type = Matrix::Physics3D::ShapeType3D::Box;
+            cs.halfExtents = {2.0f, 3.0f, 2.0f};
+            Matrix::Physics3D::RigidBody3DDesc sDesc;
+            sDesc.type = Matrix::Physics3D::BodyType3D::Static;
+            sDesc.position = {static_cast<float>(gx) * 30.0f, 0.0f, static_cast<float>(gz) * 30.0f};
+            sDesc.shapes.push_back(cs);
+            const auto bh = world->createBody(sDesc);
+            if (gx == 3 && gz == -2) targetBlock = bh;
+        }
+    }
+
+    const auto hit = world->raycast({90.0f, 12.0f, -60.0f}, {0.0f, -1.0f, 0.0f}, 20.0f);
+    MATRIX_EXPECT_TRUE(hit.hit);
+    MATRIX_EXPECT_EQ(hit.body.id, targetBlock.id);
+    MATRIX_EXPECT_TRUE(std::abs(hit.point.y - 3.0f) < 0.02f);
+
+    // Verify off-center force generates real angular velocity & torque integration
+    Matrix::Physics3D::RigidBody3DDesc dDesc;
+    dDesc.type = Matrix::Physics3D::BodyType3D::Dynamic;
+    dDesc.position = {0.0f, 0.0f, 0.0f};
+    dDesc.gravityScale = 0.0f;
+    Matrix::Physics3D::ColliderShape3D box;
+    box.type = Matrix::Physics3D::ShapeType3D::Box;
+    box.halfExtents = {1.0f, 0.5f, 2.0f};
+    dDesc.shapes.push_back(box);
+    const auto dyn = world->createBody(dDesc);
+    world->applyForceAtPoint(dyn, {40.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.5f});
+    world->step(1.0f / 60.0f);
+    const Matrix::Vec3 angVel = world->angularVelocity(dyn);
+    MATRIX_EXPECT_TRUE(std::abs(angVel.y) > 0.01f);
+}
+
+MATRIX_TEST(gltf_ascii_data_uri_and_unbaked_node_transform) {
+    // 3 vertices (0,0,0), (1,0,0), (0,1,0) encoded as base64 IEEE754 float3
+    const char* kGltfJson =
+        R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"name":"WheelNode","translation":[3,2,-1],"mesh":0}],)"
+        R"("materials":[{"name":"GlassTrim","alphaMode":"BLEND","emissiveFactor":[0.5,0.25,0.1]}],)"
+        R"("buffers":[{"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}],)"
+        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36}],)"
+        R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}]})";
+    const auto res = Matrix::MeshBuilder::loadGltfFromMemory(
+        reinterpret_cast<const std::uint8_t*>(kGltfJson), std::strlen(kGltfJson), {}, false);
+    MATRIX_EXPECT_TRUE(res.isOk());
+    MATRIX_EXPECT_EQ(res.value().submeshes.size(), std::size_t{1});
+    const auto& sub = res.value().submeshes[0];
+    MATRIX_EXPECT_TRUE(sub.alphaBlend);
+    MATRIX_EXPECT_TRUE(std::abs(sub.emissiveFactor.r - 0.5f) < 0.01f);
+    MATRIX_EXPECT_TRUE(std::abs(sub.nodeWorldTransform.m[12] - 3.0f) < 0.01f);
+    MATRIX_EXPECT_TRUE(std::abs(sub.nodeWorldTransform.m[13] - 2.0f) < 0.01f);
+    MATRIX_EXPECT_TRUE(std::abs(sub.nodeWorldTransform.m[14] - (-1.0f)) < 0.01f);
+    MATRIX_EXPECT_TRUE(std::abs(sub.geometry.bounds.min.x - 0.0f) < 0.01f);
+}
+
 int main() {
     return MatrixTest::runAll("matrix_unit_3d_systems");
 }

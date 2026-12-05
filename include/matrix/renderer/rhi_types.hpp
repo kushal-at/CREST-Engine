@@ -12,7 +12,8 @@ namespace Matrix::RHI {
 enum class BackendKind : std::uint8_t {
     Auto = 0,
     Direct3D12 = 1,
-    Null = 2
+    Null = 2,
+    OpenGLES3 = 3
 };
 
 enum class TextureFormat : std::uint8_t {
@@ -94,6 +95,8 @@ struct ShaderDesc {
     std::string pixelSource;
     std::string vertexEntry = "VSMain";
     std::string pixelEntry = "PSMain";
+    std::string glslVertexSource{};
+    std::string glslPixelSource{};
 };
 
 enum class VertexAttribFormat : std::uint8_t {

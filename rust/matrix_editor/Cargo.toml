@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 eframe = "0.37"
 egui = "0.37"
+matrix_assetengine = { path = "../matrix_assetengine" }
 matrix_assets = { path = "../matrix_assets" }
 matrix_build = { path = "../matrix_build" }
 matrix_ffi = { path = "../matrix_ffi" }

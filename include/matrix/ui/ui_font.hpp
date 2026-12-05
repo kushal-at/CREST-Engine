@@ -34,6 +34,7 @@ struct UIFontDesc {
     bool tabularNumbers = false;
     // Atlas resolution multiplier; logical font metrics remain in pixelSize units.
     std::uint32_t rasterScale = 1;
+    bool forceBuiltinFallback = false;
 };
 
 struct UIGlyph {
@@ -70,6 +71,7 @@ public:
     [[nodiscard]] Vec2 measure(std::string_view text,
                                float scale = 1.0f,
                                float letterSpacing = 0.0f) const noexcept;
+    [[nodiscard]] const UIGlyph* findGlyph(std::uint32_t codepoint) const noexcept;
 
     [[nodiscard]] std::string fitWithEllipsis(std::string_view text,
                                               float maxWidth,
@@ -99,7 +101,6 @@ public:
 
 private:
     float kerningOffset(std::uint32_t prevCp, std::uint32_t currCp) const noexcept;
-    const UIGlyph* findGlyph(std::uint32_t codepoint) const noexcept;
 
     UIFontDesc desc_{};
     Texture2D atlas_{};

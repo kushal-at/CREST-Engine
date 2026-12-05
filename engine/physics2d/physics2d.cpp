@@ -1,6 +1,5 @@
 #include "matrix/physics2d/physics2d.hpp"
 #include "matrix/core/clock.hpp"
-#include "matrix/navigation/navigation.hpp"
 
 #include <algorithm>
 #include <array>
@@ -190,10 +189,102 @@ Manifold satPolygonVsPolygon(const std::array<Vec2, 8>& vertsA, std::uint32_t co
         bestAxis = {-bestAxis.x, -bestAxis.y};
     }
 
+    auto polyCentroid = [](const std::array<Vec2, 8>& v, std::uint32_t c) noexcept -> Vec2 {
+        Vec2 sum{};
+        for (std::uint32_t i = 0; i < c; ++i) {
+            sum = sum + v[i];
+        }
+        return sum * (1.0f / static_cast<float>(c));
+    };
+    const Vec2 centA = polyCentroid(vertsA, countA);
+    const Vec2 centB = polyCentroid(vertsB, countB);
+
+    struct EdgeInfo {
+        Vec2 v0;
+        Vec2 v1;
+        Vec2 outwardNormal;
+        float score = -1e30f;
+    };
+    auto bestFaceAlong = [](const std::array<Vec2, 8>& v, std::uint32_t c, Vec2 centroid, Vec2 dir) noexcept -> EdgeInfo {
+        EdgeInfo best;
+        for (std::uint32_t i = 0; i < c; ++i) {
+            const Vec2 p0 = v[i];
+            const Vec2 p1 = v[(i + 1u) % c];
+            const Vec2 edge = p1 - p0;
+            Vec2 n{-edge.y, edge.x};
+            const float len = std::sqrt(n.x * n.x + n.y * n.y);
+            if (len < 1e-6f) continue;
+            n = n / len;
+            const Vec2 mid = (p0 + p1) * 0.5f;
+            if ((n.x * (mid.x - centroid.x) + n.y * (mid.y - centroid.y)) < 0.0f) {
+                n = {-n.x, -n.y};
+            }
+            const float d = n.x * dir.x + n.y * dir.y;
+            if (d > best.score) {
+                best.score = d;
+                best.v0 = p0;
+                best.v1 = p1;
+                best.outwardNormal = n;
+            }
+        }
+        return best;
+    };
+
+    const EdgeInfo faceA = bestFaceAlong(vertsA, countA, centA, bestAxis);
+    const EdgeInfo faceB = bestFaceAlong(vertsB, countB, centB, Vec2{-bestAxis.x, -bestAxis.y});
+    const bool aIsRef = (faceA.score >= faceB.score);
+    const EdgeInfo& ref = aIsRef ? faceA : faceB;
+    const EdgeInfo inc = aIsRef
+        ? bestFaceAlong(vertsB, countB, centB, Vec2{-ref.outwardNormal.x, -ref.outwardNormal.y})
+        : bestFaceAlong(vertsA, countA, centA, Vec2{-ref.outwardNormal.x, -ref.outwardNormal.y});
+
+    Vec2 contactPt = (centerA + centerB) * 0.5f;
+    const Vec2 refEdgeVec = ref.v1 - ref.v0;
+    const float refLen = std::sqrt(refEdgeVec.x * refEdgeVec.x + refEdgeVec.y * refEdgeVec.y);
+    if (refLen > 1e-5f) {
+        const Vec2 tangent = refEdgeVec / refLen;
+        const float c0 = ref.v0.x * tangent.x + ref.v0.y * tangent.y;
+        const float c1 = ref.v1.x * tangent.x + ref.v1.y * tangent.y;
+
+        auto clipSide = [](Vec2& pA, Vec2& pB, Vec2 normalDir, float offset) noexcept -> bool {
+            const float d0 = (pA.x * normalDir.x + pA.y * normalDir.y) - offset;
+            const float d1 = (pB.x * normalDir.x + pB.y * normalDir.y) - offset;
+            if (d0 < 0.0f && d1 < 0.0f) return false;
+            if (d0 < 0.0f) {
+                const float t = d0 / (d0 - d1);
+                pA = pA + (pB - pA) * t;
+            } else if (d1 < 0.0f) {
+                const float t = d1 / (d1 - d0);
+                pB = pB + (pA - pB) * t;
+            }
+            return true;
+        };
+
+        Vec2 cp0 = inc.v0;
+        Vec2 cp1 = inc.v1;
+        if (clipSide(cp0, cp1, tangent, c0) &&
+            clipSide(cp0, cp1, Vec2{-tangent.x, -tangent.y}, -c1)) {
+            const float sep0 = (cp0.x - ref.v0.x) * ref.outwardNormal.x +
+                               (cp0.y - ref.v0.y) * ref.outwardNormal.y;
+            const float sep1 = (cp1.x - ref.v0.x) * ref.outwardNormal.x +
+                               (cp1.y - ref.v0.y) * ref.outwardNormal.y;
+            constexpr float kSlop = 1e-3f;
+            if (sep0 <= kSlop && sep1 <= kSlop) {
+                contactPt = (cp0 + cp1) * 0.5f;
+            } else if (sep0 <= kSlop) {
+                contactPt = cp0;
+            } else if (sep1 <= kSlop) {
+                contactPt = cp1;
+            } else {
+                contactPt = (sep0 <= sep1) ? cp0 : cp1;
+            }
+        }
+    }
+
     m.hit = true;
     m.penetration = bestOverlap;
     m.normal = bestAxis;
-    m.point = (centerA + centerB) * 0.5f;
+    m.point = contactPt;
     return m;
 }
 
@@ -351,16 +442,35 @@ Manifold intersectShapes(const BodyState& a, const ColliderShape2D& sa,
     return m;
 }
 
-std::uint64_t pairKey(std::uint32_t a, std::uint32_t b) noexcept {
-    if (a > b) {
-        std::swap(a, b);
-    }
-    return (static_cast<std::uint64_t>(a) << 32u) | b;
-}
+struct PairKey2D {
+    BodyHandle a{};
+    BodyHandle b{};
 
-struct StoredPair {
-    BodyHandle a;
-    BodyHandle b;
+    static PairKey2D make(BodyHandle x, BodyHandle y) noexcept {
+        if (x.id > y.id || (x.id == y.id && x.generation > y.generation)) {
+            std::swap(x, y);
+        }
+        return {x, y};
+    }
+
+    bool operator==(const PairKey2D& o) const noexcept {
+        return a.id == o.a.id && a.generation == o.a.generation &&
+               b.id == o.b.id && b.generation == o.b.generation;
+    }
+};
+
+struct PairKey2DHash {
+    std::size_t operator()(const PairKey2D& k) const noexcept {
+        const std::uint64_t p1 = (static_cast<std::uint64_t>(k.a.id) << 32u) | k.a.generation;
+        const std::uint64_t p2 = (static_cast<std::uint64_t>(k.b.id) << 32u) | k.b.generation;
+        return std::hash<std::uint64_t>{}(p1 ^ (p2 * 0x9E3779B97F4A7C15ull));
+    }
+};
+
+struct SapEntry2D {
+    float minX = 0.0f;
+    float maxX = 0.0f;
+    std::uint32_t index = 0;
 };
 
 } // namespace
@@ -413,17 +523,48 @@ public:
             float inertia = 0.0f;
             for (const auto& s : b.shapes) {
                 const float matDensity = std::max(0.01f, s.material.density);
-                if (s.type == ShapeType::Circle || s.type == ShapeType::Capsule) {
-                    const float mPart = 3.14159f * s.radius * s.radius * matDensity * 0.001f;
-                    mass += mPart;
-                    inertia += 0.5f * mPart * s.radius * s.radius;
+                float mPart = 0.0f;
+                float iLocal = 0.0f;
+                if (s.type == ShapeType::Circle) {
+                    const float r = std::max(0.5f, s.radius);
+                    mPart = 3.14159265f * r * r * matDensity * 0.001f;
+                    iLocal = 0.5f * mPart * r * r;
+                } else if (s.type == ShapeType::Capsule) {
+                    const float r = std::max(0.5f, s.radius);
+                    const float h = std::max(0.0f, s.halfHeight * 2.0f);
+                    const float diskMass = 3.14159265f * r * r * matDensity * 0.001f;
+                    const float rectMass = (2.0f * r * h) * matDensity * 0.001f;
+                    mPart = diskMass + rectMass;
+                    iLocal = rectMass * (4.0f * r * r + h * h) / 12.0f +
+                             diskMass * (0.5f * r * r + s.halfHeight * s.halfHeight);
+                } else if (s.type == ShapeType::Polygon && s.polygonVertexCount >= 3u) {
+                    const std::uint32_t vc = std::min<std::uint32_t>(s.polygonVertexCount, 8u);
+                    float signedArea2 = 0.0f;
+                    float momentNum = 0.0f;
+                    for (std::uint32_t vi = 0; vi < vc; ++vi) {
+                        const Vec2 p0 = s.polygonVertices[vi];
+                        const Vec2 p1 = s.polygonVertices[(vi + 1u) % vc];
+                        const float cross = p0.x * p1.y - p0.y * p1.x;
+                        signedArea2 += cross;
+                        momentNum += std::abs(cross) *
+                            ((p0.x * p0.x + p0.y * p0.y) +
+                             (p0.x * p1.x + p0.y * p1.y) +
+                             (p1.x * p1.x + p1.y * p1.y));
+                    }
+                    const float area = std::max(1.0f, std::abs(signedArea2) * 0.5f);
+                    mPart = area * matDensity * 0.001f;
+                    iLocal = (std::abs(signedArea2) > 1e-4f)
+                        ? (mPart * momentNum / (6.0f * std::abs(signedArea2)))
+                        : (0.5f * mPart * 16.0f * 16.0f);
                 } else {
                     const float w = s.halfExtents.x * 2.0f;
                     const float h = s.halfExtents.y * 2.0f;
-                    const float mPart = (w * h) * matDensity * 0.001f;
-                    mass += mPart;
-                    inertia += (mPart / 12.0f) * (w * w + h * h);
+                    mPart = std::max(1.0f, w * h) * matDensity * 0.001f;
+                    iLocal = (mPart / 12.0f) * (w * w + h * h);
                 }
+                const float offSq = s.offset.x * s.offset.x + s.offset.y * s.offset.y;
+                mass += mPart;
+                inertia += iLocal + mPart * offSq;
             }
             b.invMass = 1.0f / std::max(0.1f, mass);
             b.invInertia = desc.fixedRotation ? 0.0f : (1.0f / std::max(1.0f, inertia));
@@ -533,8 +674,6 @@ public:
         Clock stepClk;
 
         // 1. Integrate forces/velocities
-        float worldMinX = 0.0f, worldMinY = 0.0f, worldMaxX = 0.0f, worldMaxY = 0.0f;
-        bool hasAnyBody = false;
         bodyAabbs_.resize(bodies_.size());
 
         for (std::size_t i = 0; i < bodies_.size(); ++i) {
@@ -585,38 +724,104 @@ public:
             }
         }
 
-        // 3. Integrate positions + compute world bounds for Quadtree broadphase
+        // 3. Integrate positions + compute world bounds / CCD swept bounds
+        sapEntries_.clear();
+        sapEntries_.reserve(bodies_.size());
         for (std::size_t i = 0; i < bodies_.size(); ++i) {
             auto& b = bodies_[i];
             if (!b.alive) {
                 continue;
             }
             if (b.type != BodyType::Static && !b.sleeping) {
-                const int subSteps = b.ccd ? 4 : 1;
-                const float subDt = fixedDt / static_cast<float>(subSteps);
-                for (int s = 0; s < subSteps; ++s) {
-                    b.position.x += b.linearVelocity.x * subDt;
-                    b.position.y += b.linearVelocity.y * subDt;
-                    b.rotation += b.angularVelocity * subDt;
-                }
+                b.position.x += b.linearVelocity.x * fixedDt;
+                b.position.y += b.linearVelocity.y * fixedDt;
+                b.rotation += b.angularVelocity * fixedDt;
             }
-            const Aabb aabb = computeBodyAabb(b);
-            bodyAabbs_[i] = aabb;
-            if (!hasAnyBody) {
-                worldMinX = aabb.minX;
-                worldMinY = aabb.minY;
-                worldMaxX = aabb.maxX;
-                worldMaxY = aabb.maxY;
-                hasAnyBody = true;
-            } else {
-                worldMinX = std::min(worldMinX, aabb.minX);
-                worldMinY = std::min(worldMinY, aabb.minY);
-                worldMaxX = std::max(worldMaxX, aabb.maxX);
-                worldMaxY = std::max(worldMaxY, aabb.maxY);
-            }
+            bodyAabbs_[i] = computeBodyAabb(b);
+            sapEntries_.push_back({bodyAabbs_[i].minX, bodyAabbs_[i].maxX, static_cast<std::uint32_t>(i)});
         }
 
-        // 4. Broadphase via Quadtree2D
+        // Swept CCD substep pass for fast continuous-collision bodies
+        for (std::size_t i = 0; i < bodies_.size(); ++i) {
+            auto& b = bodies_[i];
+            if (!b.alive || !b.ccd || b.type != BodyType::Dynamic || b.sleeping) {
+                continue;
+            }
+            const Vec2 delta = b.position - b.prevPosition;
+            const float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+            float minCharSize = 1e9f;
+            for (const auto& s : b.shapes) {
+                if (s.isTrigger) continue;
+                if (s.type == ShapeType::Circle || s.type == ShapeType::Capsule) {
+                    minCharSize = std::min(minCharSize, std::max(0.5f, s.radius));
+                } else {
+                    minCharSize = std::min(minCharSize, std::max(0.5f, std::min(s.halfExtents.x, s.halfExtents.y)));
+                }
+            }
+            if (minCharSize > 1e8f || dist <= minCharSize * 0.5f) {
+                continue;
+            }
+            const Vec2 endPos = b.position;
+            const float endRot = b.rotation;
+            const float startRot = endRot - b.angularVelocity * fixedDt;
+            const Aabb prevAabb = computeBodyAabb(b); // includes current endPos
+            const BodyState startState = [&]() {
+                BodyState s = b;
+                s.position = b.prevPosition;
+                s.rotation = startRot;
+                return s;
+            }();
+            const Aabb startAabb = computeBodyAabb(startState);
+            const Aabb swept{
+                std::min(startAabb.minX, prevAabb.minX),
+                std::min(startAabb.minY, prevAabb.minY),
+                std::max(startAabb.maxX, prevAabb.maxX),
+                std::max(startAabb.maxY, prevAabb.maxY)
+            };
+
+            const int steps = std::clamp(static_cast<int>(std::ceil(dist / (minCharSize * 0.5f))), 2, 16);
+            bool hitAny = false;
+            for (int stepIdx = 1; stepIdx <= steps && !hitAny; ++stepIdx) {
+                const float frac = static_cast<float>(stepIdx) / static_cast<float>(steps);
+                b.position = b.prevPosition + delta * frac;
+                b.rotation = startRot + (endRot - startRot) * frac;
+                for (std::size_t j = 0; j < bodies_.size() && !hitAny; ++j) {
+                    if (j == i || !bodies_[j].alive) continue;
+                    const auto& ob = bodies_[j];
+                    const auto& oa = bodyAabbs_[j];
+                    if (swept.maxX < oa.minX || swept.minX > oa.maxX ||
+                        swept.maxY < oa.minY || swept.minY > oa.maxY) {
+                        continue;
+                    }
+                    for (const auto& sa : b.shapes) {
+                        if (sa.isTrigger) continue;
+                        for (const auto& sb : ob.shapes) {
+                            if (sb.isTrigger) continue;
+                            if ((sa.layer & sb.mask) == 0u || (sb.layer & sa.mask) == 0u) continue;
+                            if (intersectShapes(b, sa, ob, sb).hit) {
+                                hitAny = true;
+                                break;
+                            }
+                        }
+                        if (hitAny) break;
+                    }
+                }
+            }
+            if (!hitAny) {
+                b.position = endPos;
+                b.rotation = endRot;
+            } else {
+                bodyAabbs_[i] = computeBodyAabb(b);
+            }
+        }
+        for (auto& entry : sapEntries_) {
+            entry.minX = bodyAabbs_[entry.index].minX;
+            entry.maxX = bodyAabbs_[entry.index].maxX;
+        }
+        std::sort(sapEntries_.begin(), sapEntries_.end(),
+                  [](const SapEntry2D& a, const SapEntry2D& b) { return a.minX < b.minX; });
+
+        // 4. Broadphase (Sweep-and-Prune) + Narrowphase
         struct CandidateManifold {
             std::size_t idxA;
             std::size_t idxB;
@@ -625,68 +830,60 @@ public:
             Manifold manifold;
         };
         std::vector<CandidateManifold> solidManifolds;
-        std::unordered_map<std::uint64_t, StoredPair> currentContacts;
-        std::unordered_map<std::uint64_t, StoredPair> currentTriggers;
+        std::unordered_map<PairKey2D, std::uint8_t, PairKey2DHash> currentContacts;
+        std::unordered_map<PairKey2D, std::uint8_t, PairKey2DHash> currentTriggers;
+        std::vector<ContactEvent> pendingEnters;
 
-        if (hasAnyBody) {
-            Navigation::Quadtree2D broadphase(
-                {worldMinX - 16.0f, worldMinY - 16.0f,
-                 std::max(64.0f, (worldMaxX - worldMinX) + 32.0f),
-                 std::max(64.0f, (worldMaxY - worldMinY) + 32.0f)});
-            for (std::size_t i = 0; i < bodies_.size(); ++i) {
-                if (!bodies_[i].alive) {
+        for (std::size_t si = 0; si < sapEntries_.size(); ++si) {
+            const auto& saEntry = sapEntries_[si];
+            const std::size_t idxA = saEntry.index;
+            const auto& rawA = bodies_[idxA];
+            for (std::size_t sj = si + 1; sj < sapEntries_.size(); ++sj) {
+                const auto& sbEntry = sapEntries_[sj];
+                if (sbEntry.minX > saEntry.maxX) {
+                    break;
+                }
+                const std::size_t idxB = sbEntry.index;
+                const auto& rawB = bodies_[idxB];
+                if ((rawA.type == BodyType::Static && rawB.type == BodyType::Static) ||
+                    (rawA.sleeping && rawB.sleeping)) {
                     continue;
                 }
-                const auto& a = bodyAabbs_[i];
-                broadphase.insert({static_cast<std::uint64_t>(i),
-                                   {a.minX, a.minY, a.maxX - a.minX, a.maxY - a.minY}});
-            }
-
-            for (std::size_t i = 0; i < bodies_.size(); ++i) {
+                const auto& aa = bodyAabbs_[idxA];
+                const auto& ab = bodyAabbs_[idxB];
+                if (aa.maxY < ab.minY || ab.maxY < aa.minY) {
+                    continue;
+                }
+                const std::size_t i = std::min(idxA, idxB);
+                const std::size_t j = std::max(idxA, idxB);
                 const auto& ba = bodies_[i];
-                if (!ba.alive) {
-                    continue;
-                }
-                const auto& aa = bodyAabbs_[i];
-                const auto candidates = broadphase.query(
-                    {aa.minX, aa.minY, aa.maxX - aa.minX, aa.maxY - aa.minY});
-                for (std::uint64_t candId : candidates) {
-                    const std::size_t j = static_cast<std::size_t>(candId);
-                    if (j <= i) {
-                        continue;
-                    }
-                    const auto& bb = bodies_[j];
-                    if (!bb.alive || (ba.type == BodyType::Static && bb.type == BodyType::Static) ||
-                        (ba.sleeping && bb.sleeping)) {
-                        continue;
-                    }
+                const auto& bb = bodies_[j];
 
-                    for (std::size_t saIdx = 0; saIdx < ba.shapes.size(); ++saIdx) {
-                        for (std::size_t sbIdx = 0; sbIdx < bb.shapes.size(); ++sbIdx) {
-                            const auto& sa = ba.shapes[saIdx];
-                            const auto& sb = bb.shapes[sbIdx];
-                            if ((sa.layer & sb.mask) == 0u || (sb.layer & sa.mask) == 0u) {
-                                continue;
+                for (std::size_t saIdx = 0; saIdx < ba.shapes.size(); ++saIdx) {
+                    for (std::size_t sbIdx = 0; sbIdx < bb.shapes.size(); ++sbIdx) {
+                        const auto& sa = ba.shapes[saIdx];
+                        const auto& sb = bb.shapes[sbIdx];
+                        if ((sa.layer & sb.mask) == 0u || (sb.layer & sa.mask) == 0u) {
+                            continue;
+                        }
+                        const Manifold m = intersectShapes(ba, sa, bb, sb);
+                        if (!m.hit) {
+                            continue;
+                        }
+                        const BodyHandle ha{static_cast<std::uint32_t>(i + 1u), ba.generation};
+                        const BodyHandle hb{static_cast<std::uint32_t>(j + 1u), bb.generation};
+                        const PairKey2D pk = PairKey2D::make(ha, hb);
+                        if (sa.isTrigger || sb.isTrigger) {
+                            currentTriggers[pk] = 1u;
+                            if (!prevTriggers_.contains(pk) && onTriggerEnter_) {
+                                pendingEnters.push_back(ContactEvent{ha, hb, m.normal, m.point, true});
                             }
-                            const Manifold m = intersectShapes(ba, sa, bb, sb);
-                            if (!m.hit) {
-                                continue;
+                        } else {
+                            currentContacts[pk] = 1u;
+                            if (!prevContacts_.contains(pk) && onCollisionEnter_) {
+                                pendingEnters.push_back(ContactEvent{ha, hb, m.normal, m.point, false});
                             }
-                            const BodyHandle ha{static_cast<std::uint32_t>(i + 1u), ba.generation};
-                            const BodyHandle hb{static_cast<std::uint32_t>(j + 1u), bb.generation};
-                            const std::uint64_t pk = pairKey(ha.id, hb.id);
-                            if (sa.isTrigger || sb.isTrigger) {
-                                currentTriggers.emplace(pk, StoredPair{ha, hb});
-                                if (!prevTriggers_.contains(pk) && onTriggerEnter_) {
-                                    onTriggerEnter_(ContactEvent{ha, hb, m.normal, m.point, true});
-                                }
-                            } else {
-                                currentContacts.emplace(pk, StoredPair{ha, hb});
-                                if (!prevContacts_.contains(pk) && onCollisionEnter_) {
-                                    onCollisionEnter_(ContactEvent{ha, hb, m.normal, m.point, false});
-                                }
-                                solidManifolds.push_back({i, j, saIdx, sbIdx, m});
-                            }
+                            solidManifolds.push_back({i, j, saIdx, sbIdx, m});
                         }
                     }
                 }
@@ -694,6 +891,9 @@ public:
         }
 
         // 5. Multi-iteration impulse + angular + positional solver
+        const float gravMag = std::sqrt(settings_.gravity.x * settings_.gravity.x +
+                                        settings_.gravity.y * settings_.gravity.y);
+        const float bounceThreshold = std::max(0.5f, gravMag * fixedDt * 1.25f);
         const std::uint32_t velIters = std::max(1u, settings_.velocityIterations);
         for (std::uint32_t iter = 0; iter < velIters; ++iter) {
             for (const auto& cm : solidManifolds) {
@@ -722,7 +922,9 @@ public:
                     continue;
                 }
 
-                const float e = (iter == 0) ? std::min(sa.material.restitution, sb.material.restitution) : 0.0f;
+                const float e = (iter == 0 && velAlongNormal < -bounceThreshold)
+                    ? std::min(sa.material.restitution, sb.material.restitution)
+                    : 0.0f;
                 const float jImpulse = -(1.0f + e) * velAlongNormal / denom;
                 const Vec2 impulse{m.normal.x * jImpulse, m.normal.y * jImpulse};
                 if (ba.type == BodyType::Dynamic) {
@@ -785,25 +987,22 @@ public:
             }
         }
 
-        // Exit callbacks using preserved BodyHandle generations
-        for (const auto& [pk, pair] : prevContacts_) {
+        // Collect exit events using preserved BodyHandle generations, update sets, then dispatch safely
+        std::vector<ContactEvent> pendingExits;
+        for (const auto& [pk, unused] : prevContacts_) {
+            (void)unused;
             if (!currentContacts.contains(pk) && onCollisionExit_) {
-                onCollisionExit_(ContactEvent{pair.a, pair.b, {}, {}, false});
+                pendingExits.push_back(ContactEvent{pk.a, pk.b, {}, {}, false});
             }
         }
-        for (const auto& [pk, pair] : prevTriggers_) {
+        for (const auto& [pk, unused] : prevTriggers_) {
+            (void)unused;
             if (!currentTriggers.contains(pk) && onTriggerExit_) {
-                onTriggerExit_(ContactEvent{pair.a, pair.b, {}, {}, true});
+                pendingExits.push_back(ContactEvent{pk.a, pk.b, {}, {}, true});
             }
         }
-        prevContacts_.clear();
-        for (const auto& [pk, pair] : currentContacts) {
-            prevContacts_.emplace(pk, pair);
-        }
-        prevTriggers_.clear();
-        for (const auto& [pk, pair] : currentTriggers) {
-            prevTriggers_.emplace(pk, pair);
-        }
+        prevContacts_ = std::move(currentContacts);
+        prevTriggers_ = std::move(currentTriggers);
 
         // Sleep tracking & stats
         std::uint32_t active = 0;
@@ -836,6 +1035,22 @@ public:
         stats_.sleepingBodies = sleeping;
         stats_.contactCount = static_cast<std::uint32_t>(solidManifolds.size());
         stats_.lastStepMs = stepClk.elapsedSeconds() * 1000.0;
+
+        // Dispatch user callbacks after internal vectors/indices are done (callbacks may call createBody/destroyBody)
+        for (const auto& ev : pendingEnters) {
+            if (ev.isTrigger) {
+                if (onTriggerEnter_) onTriggerEnter_(ev);
+            } else {
+                if (onCollisionEnter_) onCollisionEnter_(ev);
+            }
+        }
+        for (const auto& ev : pendingExits) {
+            if (ev.isTrigger) {
+                if (onTriggerExit_) onTriggerExit_(ev);
+            } else {
+                if (onCollisionExit_) onCollisionExit_(ev);
+            }
+        }
     }
 
     RaycastHit2D raycast(Vec2 origin,
@@ -1071,11 +1286,12 @@ private:
     PhysicsSettings settings_{};
     std::vector<BodyState> bodies_;
     std::vector<Aabb> bodyAabbs_;
+    std::vector<SapEntry2D> sapEntries_;
     std::vector<std::uint32_t> freeSlots_;
     std::uint32_t aliveCount_ = 0;
     std::vector<Joint2DDesc> joints_;
-    std::unordered_map<std::uint64_t, StoredPair> prevContacts_;
-    std::unordered_map<std::uint64_t, StoredPair> prevTriggers_;
+    std::unordered_map<PairKey2D, std::uint8_t, PairKey2DHash> prevContacts_;
+    std::unordered_map<PairKey2D, std::uint8_t, PairKey2DHash> prevTriggers_;
 
     std::function<void(const ContactEvent&)> onCollisionEnter_;
     std::function<void(const ContactEvent&)> onCollisionExit_;

@@ -7,6 +7,8 @@ set(RENDERER_SOURCES
 
 if(WIN32)
     list(APPEND RENDERER_SOURCES rhi_d3d12.cpp)
+elseif(ANDROID)
+    list(APPEND RENDERER_SOURCES rhi_gles3.cpp)
 endif()
 
 add_library(matrix_renderer STATIC ${RENDERER_SOURCES})
@@ -30,5 +32,12 @@ if(WIN32)
             dxgi
             d3dcompiler
             dxguid
+    )
+elseif(ANDROID)
+    target_link_libraries(matrix_renderer
+        PRIVATE
+            EGL
+            GLESv3
+            android
     )
 endif()

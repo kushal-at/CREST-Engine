@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="256" viewBox="0 0 512 256">
+  <defs>
+    <linearGradient id="skyB" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#131936"/>
+      <stop offset="55%" stop-color="#2c1d4c"/>
+      <stop offset="100%" stop-color="#ff6b3d"/>
+    </linearGradient>
+    <linearGradient id="sunD" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe066"/>
+      <stop offset="100%" stop-color="#ff477e"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="256" fill="url(#skyB)"/>
+  <circle cx="256" cy="148" r="82" fill="url(#sunD)"/>
+  <rect x="0" y="138" width="512" height="6" fill="#181230"/>
+  <rect x="0" y="154" width="512" height="8" fill="#181230"/>
+  <rect x="0" y="172" width="512" height="11" fill="#181230"/>
+  <polygon points="0,256 0,162 46,162 46,120 88,120 88,150 132,150 132,96 184,96 184,174 234,174 234,134 290,134 290,168 354,168 354,110 410,110 410,156 468,156 468,128 512,128 512,256" fill="#0d1124"/>
+  <polyline points="20,44 104,44 148,88 364,88 408,44 492,44" fill="none" stroke="#48e5ff" stroke-width="6"/>
+  <rect x="10" y="10" width="492" height="236" fill="none" stroke="#ff9d47" stroke-width="6"/>
+</svg>

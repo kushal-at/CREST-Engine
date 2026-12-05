@@ -22,6 +22,13 @@ public:
     [[nodiscard]] virtual std::uint32_t swapchainHeight() const noexcept = 0;
 
     virtual Result<void> resizeSwapchain(std::uint32_t width, std::uint32_t height) = 0;
+    virtual Result<void> rebindNativeWindow(void* nativeWindowHandle,
+                                            std::uint32_t width,
+                                            std::uint32_t height) {
+        (void)nativeWindowHandle;
+        return resizeSwapchain(width, height);
+    }
+    virtual void releaseNativeSurface() noexcept {}
 
     [[nodiscard]] virtual Result<BufferHandle> createBuffer(const BufferDesc& desc) = 0;
     virtual Result<void> updateBuffer(BufferHandle handle,
