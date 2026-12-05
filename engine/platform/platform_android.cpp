@@ -414,11 +414,13 @@ private:
         }
         const std::uint64_t ts = nowNanoseconds();
         const int32_t eventType = AInputEvent_getType(event);
-        const int32_t source = AInputEvent_getSource(event);
+        const std::uint32_t source = static_cast<std::uint32_t>(AInputEvent_getSource(event));
 
         if (eventType == AINPUT_EVENT_TYPE_MOTION) {
-            if ((source & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK ||
-                (source & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD) {
+            if ((source & static_cast<std::uint32_t>(AINPUT_SOURCE_JOYSTICK)) ==
+                    static_cast<std::uint32_t>(AINPUT_SOURCE_JOYSTICK) ||
+                (source & static_cast<std::uint32_t>(AINPUT_SOURCE_GAMEPAD)) ==
+                    static_cast<std::uint32_t>(AINPUT_SOURCE_GAMEPAD)) {
                 const float lx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_X, 0);
                 const float ly = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, 0);
                 const float rx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Z, 0);
@@ -503,7 +505,8 @@ private:
 
             const GamepadButton gpBtn = translateAndroidGamepadButton(keyCode);
             if (gpBtn != GamepadButton::Count &&
-                ((source & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD ||
+                ((source & static_cast<std::uint32_t>(AINPUT_SOURCE_GAMEPAD)) ==
+                     static_cast<std::uint32_t>(AINPUT_SOURCE_GAMEPAD) ||
                  keyCode >= AKEYCODE_BUTTON_A)) {
                 PlatformEvent gev{};
                 gev.type = isDown ? PlatformEventType::GamepadButtonDown

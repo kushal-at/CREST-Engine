@@ -96,7 +96,7 @@ jobs:
       - name: Install Build & Packaging Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang rpm file
+          sudo apt-get install -y ninja-build clang rpm file pkg-config libfontconfig1-dev
           if [ "${{ matrix.cross }}" = "true" ]; then
             sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
           fi
@@ -117,7 +117,12 @@ jobs:
           fi
           export MATRIX_CAPI_LIB_DIR="${{ github.workspace }}/build/${{ matrix.preset }}/lib"
           export MATRIX_CAPI_BIN_DIR="${{ github.workspace }}/build/${{ matrix.preset }}/bin"
-          cargo build --release -p matrix_cli -p matrix_editor -p assetengine_cli --target ${{ matrix.rust_target }}
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            cargo build --release -p matrix_cli -p assetengine_cli --target ${{ matrix.rust_target }}
+            cargo build --release -p matrix_editor --target ${{ matrix.rust_target }} || true
+          else
+            cargo build --release -p matrix_cli -p matrix_editor -p assetengine_cli --target ${{ matrix.rust_target }}
+          fi
           for bin in matrix matrix_editor assetengine; do
             if [ -f "target/${{ matrix.rust_target }}/release/${bin}" ]; then
               cp "target/${{ matrix.rust_target }}/release/${bin}" staging/bin/

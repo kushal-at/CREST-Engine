@@ -11,6 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(MATRIX_BUILD_TESTS "Build Matrix Engine C++ unit and integration tests" ON)
 option(MATRIX_BUILD_EXAMPLES "Build Matrix Engine sample applications" ON)
