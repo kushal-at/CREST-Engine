@@ -1039,7 +1039,7 @@ void CityWorld::buildCityLayout(Matrix::Renderer3D& renderer,
                     const auto& kkB = pKkBuildings[h % 8u];
                     if (kkB.valid) {
                         const float kScale = 6.2f + static_cast<float>(h % 3u) * 0.9f;
-                        placeCenteredMid(kkB, quads[static_cast<std::size_t>(q)], yaw, {kScale, kScale * (0.9f + 0.25f * (h % 3u)), kScale});
+                        placeCenteredMid(kkB, quads[static_cast<std::size_t>(q)], yaw, {kScale, kScale * (0.9f + 0.25f * static_cast<float>(h % 3u)), kScale});
                     } else {
                         const float bH = 14.0f + static_cast<float>((h % 4u) * 6u);
                         appendGeometry(ix, iz, matFallbackSky, unitCube,

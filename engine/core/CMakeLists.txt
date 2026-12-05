@@ -2,7 +2,6 @@ add_library(matrix_core STATIC
     assert.cpp
     asset_pack.cpp
     clock.cpp
-    engine.cpp
     logger.cpp
 )
 

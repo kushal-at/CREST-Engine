@@ -7,6 +7,7 @@ endif()
 
 target_link_libraries(matrix_player
     PRIVATE
+        matrix_runtime
         matrix_core
         matrix_platform
         matrix_input

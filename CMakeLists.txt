@@ -100,10 +100,22 @@ endif()
 add_subdirectory(engine/capi)
 add_subdirectory(engine/player)
 
+# Core Engine runtime orchestrator (depends cleanly on core, input, platform with no cycle)
+add_library(matrix_runtime STATIC engine/core/engine.cpp)
+add_library(Matrix::Runtime ALIAS matrix_runtime)
+target_include_directories(matrix_runtime PUBLIC "${PROJECT_SOURCE_DIR}/include")
+target_link_libraries(matrix_runtime PUBLIC
+    matrix_core
+    matrix_input
+    matrix_platform
+    matrix_build_options
+)
+
 # Convenience interface target for C++ applications linking the engine runtime
 add_library(matrix_engine INTERFACE)
 add_library(Matrix::Engine ALIAS matrix_engine)
 target_link_libraries(matrix_engine INTERFACE
+    matrix_runtime
     matrix_core
     matrix_input
     matrix_platform

@@ -65,7 +65,8 @@ std::string Profiler::exportChromeTraceJson() const {
     auto escapeJson = [](const std::string& in) -> std::string {
         std::string out;
         out.reserve(in.size() + 4);
-        for (const unsigned char uc : in) {
+        for (char rawCh : in) {
+            const auto uc = static_cast<unsigned char>(rawCh);
             switch (uc) {
             case '"': out += "\\\""; break;
             case '\\': out += "\\\\"; break;

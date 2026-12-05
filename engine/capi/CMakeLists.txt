@@ -16,6 +16,7 @@ target_include_directories(matrix_capi
 
 target_link_libraries(matrix_capi
     PRIVATE
+        matrix_runtime
         matrix_core
         matrix_memory
         matrix_input

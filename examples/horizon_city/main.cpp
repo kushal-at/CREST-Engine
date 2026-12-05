@@ -1123,7 +1123,7 @@ private:
                                            cTextSecondary, 13);
 
                 const char* gearText = (tel.gear < 0) ? "R" : (tel.gear == 0 ? "N" : nullptr);
-                char gBuf[4]{};
+                char gBuf[16]{};
                 if (!gearText) std::snprintf(gBuf, sizeof(gBuf), "%d", tel.gear);
                 const Color gearCol = tel.shiftLightOn ? cAccentRed : cTextPrimary;
                 fonts_.heading.drawAligned(*hud_, gearText ? gearText : gBuf,

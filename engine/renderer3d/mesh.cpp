@@ -571,10 +571,25 @@ private:
                 }
             }
             double v = 0.0;
+#if defined(__ANDROID__)
+            char numBuf[128];
+            const std::size_t nLen = static_cast<std::size_t>(scan - p_);
+            if (nLen == 0 || nLen >= sizeof(numBuf)) {
+                return false;
+            }
+            std::memcpy(numBuf, p_, nLen);
+            numBuf[nLen] = '\0';
+            char* endPtr = nullptr;
+            v = std::strtod(numBuf, &endPtr);
+            if (endPtr != numBuf + nLen || !std::isfinite(v)) {
+                return false;
+            }
+#else
             const auto [ptr, ec] = std::from_chars(p_, scan, v);
             if (ec != std::errc{} || ptr != scan || !std::isfinite(v)) {
                 return false;
             }
+#endif
             p_ = scan;
             out = JsonVal{};
             out.kind = JsonVal::Kind::Number;
