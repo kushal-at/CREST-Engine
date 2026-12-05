@@ -314,9 +314,9 @@ void VehicleSim::calibrateFromWheelHubs(const std::array<Matrix::Vec3, 4>& hubsL
     const float avgHubY = (hubsLocal[0].y + hubsLocal[1].y + hubsLocal[2].y + hubsLocal[3].y) * 0.25f;
     const float eqComp = (spec_.massKg * 9.81f) / (4.0f * std::max(1000.0f, spec_.springStiffness));
     spec_.mountHeightY = avgHubY + spec_.suspensionRestLen - eqComp;
-    for (int wi = 0; wi < 4; ++wi) {
-        auto& w = wheels_[static_cast<std::size_t>(wi)];
-        w.hubLocalOffset.y = hubsLocal[static_cast<std::size_t>(wi)].y + spec_.suspensionRestLen - eqComp;
+    for (std::size_t wi = 0; wi < 4u; ++wi) {
+        auto& w = wheels_[wi];
+        w.hubLocalOffset.y = hubsLocal[wi].y + spec_.suspensionRestLen - eqComp;
         w.hitDistance = spec_.suspensionRestLen + spec_.wheelRadius;
     }
 }
@@ -585,7 +585,7 @@ void VehicleSim::step(Matrix::Physics3D::IPhysicsWorld3D& world,
         std::array<Matrix::Vec3, 4> hitNormals{};
 
         // 1) Raycast all 4 wheels for suspension compression
-        for (int wi = 0; wi < 4; ++wi) {
+        for (std::size_t wi = 0; wi < 4u; ++wi) {
             auto& w = wheels_[wi];
             const float prevCompDist = w.compression * spec_.suspensionRestLen;
             const Matrix::Vec3 origin = pos + rot.rotate(w.hubLocalOffset);
@@ -640,7 +640,7 @@ void VehicleSim::step(Matrix::Physics3D::IPhysicsWorld3D& world,
         if (wheels_[3].grounded) wheelNormalLoad[3] = std::max(0.0f, wheelNormalLoad[3] - rearArb);
 
         // Apply suspension vertical forces slightly inboard vertically so weight transfer feels progressive without flipping
-        for (int wi = 0; wi < 4; ++wi) {
+        for (std::size_t wi = 0; wi < 4u; ++wi) {
             if (!wheels_[wi].grounded || wheelNormalLoad[wi] <= 0.0f) continue;
             const Matrix::Vec3 appPt = pos + rot.rotate({wheels_[wi].hubLocalOffset.x * 0.88f, 0.0f, wheels_[wi].hubLocalOffset.z});
             world.applyForceAtPoint(body_, carUp * wheelNormalLoad[wi], appPt);
@@ -651,9 +651,9 @@ void VehicleSim::step(Matrix::Physics3D::IPhysicsWorld3D& world,
         }
 
         // 2) Apply Pacejka-inspired Lateral + Longitudinal Tire Forces per grounded wheel
-        for (int wi = 0; wi < 4; ++wi) {
+        for (std::size_t wi = 0; wi < 4u; ++wi) {
             auto& w = wheels_[wi];
-            const bool isFront = (wi < 2);
+            const bool isFront = (wi < 2u);
             const float wheelSteer = isFront ? steerCurrent_ : 0.0f;
             w.visualSteerRad = wheelSteer;
 

@@ -174,7 +174,7 @@ void CarAudioDSP::renderBlock(float* outInterleavedStereo,
         const float cPhase = static_cast<float>(crankPhase_);
         const float pulseSharpness = 3.2f + smoothedThrottle_ * 3.0f + rpmNorm * 2.2f;
         float cylPressure = 0.0f;
-        for (int c = 0; c < activeCyl; ++c) {
+        for (std::size_t c = 0; c < static_cast<std::size_t>(activeCyl); ++c) {
             float dtCyc = cPhase - fireSched[c];
             if (dtCyc < 0.0f) dtCyc += 1.0f;
             // Scaled to firing slot duration so pulse decays naturally across the power stroke

@@ -531,7 +531,8 @@ Vec2 UIFont::measure(std::string_view text, float scale, float letterSpacing) co
     int lines = 1;
     std::uint32_t prev = 0u;
 
-    for (unsigned char rawCh : text) {
+    for (char ch : text) {
+        const auto rawCh = static_cast<unsigned char>(ch);
         if (rawCh == '\n') {
             maxW = std::max(maxW, std::max(0.0f, penX - letterSpacing));
             penX = 0.0f;
@@ -604,7 +605,8 @@ void UIFont::draw(Renderer2D& renderer,
     float baselineY = std::round(topLeft.y + ascent_ * sc);
     std::uint32_t prev = 0u;
 
-    for (unsigned char rawCh : text) {
+    for (char ch : text) {
+        const auto rawCh = static_cast<unsigned char>(ch);
         if (rawCh == '\n') {
             penX = std::round(topLeft.x);
             baselineY += std::round(lineHeight_ * sc);

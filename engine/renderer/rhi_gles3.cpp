@@ -131,24 +131,6 @@ void bindProgramSamplersAndBlocks(GLuint program) {
     glUseProgram(0);
 }
 
-GLint attribLocationForSemantic(const VertexAttribute& a) noexcept {
-    if (std::strcmp(a.semanticName, "POSITION") == 0) return 0;
-    if (std::strcmp(a.semanticName, "NORMAL") == 0) return 1;
-    if (std::strcmp(a.semanticName, "TEXCOORD") == 0) {
-        // SpriteVertex: POS(0), UV(TEXCOORD0 -> 1), COL(COLOR0 -> 2), TEX(TEXCOORD1 -> 3)
-        // SdfVertex: POS(0), local(TEXCOORD0->1), half(TEXCOORD1->2), radii(TEXCOORD2->3), params(TEXCOORD3->4)
-        // Vertex3D: POS(0), NORM(1), UV(TEXCOORD0->2), TANG(3), JOINTS(4), WEIGHTS(5)
-        return static_cast<GLint>(a.semanticIndex);
-    }
-    if (std::strcmp(a.semanticName, "TANGENT") == 0) return 3;
-    if (std::strcmp(a.semanticName, "BLENDINDICES") == 0) return 4;
-    if (std::strcmp(a.semanticName, "BLENDWEIGHT") == 0) return 5;
-    if (std::strcmp(a.semanticName, "COLOR") == 0) {
-        return static_cast<GLint>(a.semanticIndex);
-    }
-    return 0;
-}
-
 class GLES3RHIDevice final : public IRHIDevice {
 public:
     ~GLES3RHIDevice() override {
@@ -285,7 +267,7 @@ public:
 
         const std::size_t idx = buffers_.size();
         buffers_.push_back(GlBufferEntry{true, 1u, desc, buf, target});
-        stats_.bufferCount += 1u;
+        stats_.activeBuffers += 1u;
         return Result<BufferHandle>::ok(makeHandle<BufferHandle>(idx, 1u));
     }
 
@@ -317,8 +299,8 @@ public:
             }
             entry->alive = false;
             entry->glBuffer = 0;
-            if (stats_.bufferCount > 0) {
-                stats_.bufferCount -= 1u;
+            if (stats_.activeBuffers > 0) {
+                stats_.activeBuffers -= 1u;
             }
         }
     }
@@ -405,7 +387,7 @@ public:
 
         const std::size_t idx = textures_.size();
         textures_.push_back(std::move(entry));
-        stats_.textureCount += 1u;
+        stats_.activeTextures += 1u;
         return Result<TextureHandle>::ok(makeHandle<TextureHandle>(idx, 1u));
     }
 
@@ -438,8 +420,8 @@ public:
             }
             entry->alive = false;
             entry->glTexture = 0;
-            if (stats_.textureCount > 0) {
-                stats_.textureCount -= 1u;
+            if (stats_.activeTextures > 0) {
+                stats_.activeTextures -= 1u;
             }
         }
     }
@@ -488,7 +470,6 @@ public:
 
         const std::size_t idx = shaders_.size();
         shaders_.push_back(GlShaderEntry{true, 1u, prog});
-        stats_.shaderCount += 1u;
         return Result<ShaderHandle>::ok(makeHandle<ShaderHandle>(idx, 1u));
     }
 
@@ -499,9 +480,6 @@ public:
             }
             entry->alive = false;
             entry->program = 0;
-            if (stats_.shaderCount > 0) {
-                stats_.shaderCount -= 1u;
-            }
         }
     }
 
@@ -522,7 +500,6 @@ public:
 
         const std::size_t idx = pipelines_.size();
         pipelines_.push_back(std::move(entry));
-        stats_.pipelineCount += 1u;
         return Result<PipelineHandle>::ok(makeHandle<PipelineHandle>(idx, 1u));
     }
 
@@ -533,17 +510,16 @@ public:
             }
             entry->alive = false;
             entry->vao = 0;
-            if (stats_.pipelineCount > 0) {
-                stats_.pipelineCount -= 1u;
-            }
         }
     }
 
     Result<void> beginFrame() override {
         stats_.drawCalls = 0;
-        stats_.triangles = 0;
-        stats_.vertices = 0;
-        currentPipeline_.reset();
+        stats_.verticesSubmitted = 0;
+        stats_.indicesSubmitted = 0;
+        stats_.pipelineBinds = 0;
+        stats_.textureBinds = 0;
+        currentPipeline_ = nullptr;
         currentVertexBuffer_ = {};
         currentIndexBuffer_ = {};
         vertexLayoutDirty_ = true;
@@ -696,6 +672,7 @@ public:
         glActiveTexture(GL_TEXTURE0 + slot);
         if (auto* tex = findTexture(texture); tex != nullptr) {
             glBindTexture(GL_TEXTURE_2D, tex->glTexture);
+            stats_.textureBinds += 1u;
         } else {
             glBindTexture(GL_TEXTURE_2D, 0);
         }
@@ -719,8 +696,8 @@ public:
         glDrawElements(mode, static_cast<GLsizei>(indexCount), GL_UNSIGNED_INT,
                        reinterpret_cast<const void*>(byteOffset));
         stats_.drawCalls += 1u;
-        stats_.triangles += (mode == GL_TRIANGLES) ? (indexCount / 3u) : (indexCount / 2u);
-        stats_.vertices += indexCount;
+        stats_.indicesSubmitted += indexCount;
+        stats_.verticesSubmitted += indexCount;
     }
 
     void draw(std::uint32_t vertexCount, std::uint32_t startVertex) override {
@@ -733,8 +710,7 @@ public:
                                 : GL_TRIANGLES;
         glDrawArrays(mode, static_cast<GLint>(startVertex), static_cast<GLsizei>(vertexCount));
         stats_.drawCalls += 1u;
-        stats_.triangles += (mode == GL_TRIANGLES) ? (vertexCount / 3u) : (vertexCount / 2u);
-        stats_.vertices += vertexCount;
+        stats_.verticesSubmitted += vertexCount;
     }
 
     void endRenderPass() override {

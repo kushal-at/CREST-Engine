@@ -533,12 +533,12 @@ Matrix::Result<void> CityWorld::loadPlayableCars(Matrix::Renderer3D& renderer) {
                 {-spec.trackHalfWidth, spec.wheelRadius, spec.rearAxleZ},
                 { spec.trackHalfWidth, spec.wheelRadius, spec.rearAxleZ},
             }};
-            for (int wi = 0; wi < 4; ++wi) {
+            for (std::size_t wi = 0; wi < 4u; ++wi) {
                 if (wm) {
-                    vis.wheelParts[static_cast<std::size_t>(wi)] = {wm.value(), tmId, Matrix::Math3D::fromQuat(Matrix::Quat::fromAxisAngle({0,0,1}, kPi * 0.5f)), "wheel"};
+                    vis.wheelParts[wi] = {wm.value(), tmId, Matrix::Math3D::fromQuat(Matrix::Quat::fromAxisAngle({0,0,1}, kPi * 0.5f)), "wheel"};
                     vis.wheelValid[wi] = true;
                 }
-                vis.wheelHubs[static_cast<std::size_t>(wi)] = fHubs[static_cast<std::size_t>(wi)];
+                vis.wheelHubs[wi] = fHubs[wi];
             }
         }
     }
@@ -1544,11 +1544,11 @@ void CityWorld::renderWorld(Matrix::Renderer3D& renderer,
 
         const auto& wheelStates = activeVehicle.wheels();
         const auto& spec = activeVehicle.spec();
-        for (int wi = 0; wi < 4; ++wi) {
+        for (std::size_t wi = 0; wi < 4u; ++wi) {
             if (!vis.wheelValid[wi]) continue;
-            const auto& wp = vis.wheelParts[static_cast<std::size_t>(wi)];
-            const auto& ws = wheelStates[static_cast<std::size_t>(wi)];
-            Matrix::Vec3 hub = vis.wheelHubs[static_cast<std::size_t>(wi)];
+            const auto& wp = vis.wheelParts[wi];
+            const auto& ws = wheelStates[wi];
+            Matrix::Vec3 hub = vis.wheelHubs[wi];
             // Align wheel center directly with live suspension strut travel
             hub.y = ws.hubLocalOffset.y - std::clamp(ws.hitDistance - spec.wheelRadius, 0.0f, spec.suspensionRestLen);
 
