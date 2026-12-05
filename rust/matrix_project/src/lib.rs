@@ -108,20 +108,40 @@ impl ProjectManifest {
 
 /// Validates that `relative` is a safe, relative path with no `..`, root, or drive prefix.
 pub fn validate_safe_relative_path(relative: &str) -> Result<PathBuf, ProjectError> {
-    if relative.trim().is_empty() {
+    let trimmed = relative.trim();
+    if trimmed.is_empty() {
         return Err(ProjectError::Validation("path must not be empty".to_string()));
     }
-    let candidate = Path::new(relative);
+    let bytes = trimmed.as_bytes();
+    if bytes.starts_with(b"/")
+        || bytes.starts_with(b"\\")
+        || (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+    {
+        return Err(ProjectError::Validation(format!(
+            "absolute paths and drive prefixes are not permitted: {relative}"
+        )));
+    }
+    let candidate = Path::new(trimmed);
     if candidate.is_absolute() {
         return Err(ProjectError::Validation(format!(
             "absolute paths are not permitted: {relative}"
         )));
     }
     let mut clean = PathBuf::new();
+    for segment in trimmed.split(['/', '\\']) {
+        if segment.is_empty() || segment == "." {
+            continue;
+        }
+        if segment == ".." {
+            return Err(ProjectError::Validation(format!(
+                "path traversal or rooted component rejected: {relative}"
+            )));
+        }
+        clean.push(segment);
+    }
     for comp in candidate.components() {
         match comp {
-            Component::Normal(part) => clean.push(part),
-            Component::CurDir => {}
+            Component::Normal(_) | Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err(ProjectError::Validation(format!(
                     "path traversal or rooted component rejected: {relative}"
