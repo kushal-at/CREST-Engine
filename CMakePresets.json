@@ -180,6 +180,10 @@
       "configurePreset": "linux-clang-release"
     },
     {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug"
+    },
+    {
       "name": "linux-arm64-release",
       "configurePreset": "linux-arm64-release"
     },
@@ -214,6 +218,13 @@
     {
       "name": "win-msvc-release",
       "configurePreset": "win-msvc-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug",
       "output": {
         "outputOnFailure": true
       }

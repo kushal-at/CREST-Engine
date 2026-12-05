@@ -6,7 +6,8 @@ namespace {
 
 std::uint64_t fnv1aAppend(std::uint64_t hash, std::string_view data) noexcept {
     constexpr std::uint64_t kPrime = 0x100000001b3ULL;
-    for (unsigned char ch : data) {
+    for (char rawCh : data) {
+        const auto ch = static_cast<unsigned char>(rawCh);
         hash ^= static_cast<std::uint64_t>(ch);
         hash *= kPrime;
     }

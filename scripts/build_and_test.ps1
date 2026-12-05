@@ -19,15 +19,23 @@ try {
 
     # Ensure MSVC x64 environment is loaded
     if (-not (Get-Command cl -ErrorAction SilentlyContinue)) {
-        $vcvarsCandidates = @(
-            "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
-            "${env:ProgramFiles}\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
-            "${env:ProgramFiles}\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
-            "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-        )
+        $vcvarsCandidates = New-Object System.Collections.Generic.List[string]
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        if (Test-Path $vswhere) {
+            $vsPaths = & $vswhere -all -products * -property installationPath 2>$null
+            foreach ($vp in $vsPaths) {
+                if ($vp) { $vcvarsCandidates.Add((Join-Path $vp "VC\Auxiliary\Build\vcvars64.bat")) }
+            }
+        }
+        foreach ($root in @("${env:ProgramFiles}\Microsoft Visual Studio", "${env:ProgramFiles(x86)}\Microsoft Visual Studio")) {
+            if (Test-Path $root) {
+                Get-ChildItem -Path $root -Filter "vcvars64.bat" -Recurse -Depth 4 -ErrorAction SilentlyContinue |
+                    ForEach-Object { $vcvarsCandidates.Add($_.FullName) }
+            }
+        }
         $vcvars = $vcvarsCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
         if (-not $vcvars) {
-            throw "Could not find VS 2022 vcvars64.bat. Run from an x64 Native Tools Command Prompt."
+            throw "Could not find vcvars64.bat under any Visual Studio installation."
         }
         Write-Host "==> Loading MSVC x64 environment from $vcvars"
         $envDump = cmd /c "`"$vcvars`" >nul && set"

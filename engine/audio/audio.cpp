@@ -299,7 +299,7 @@ struct AudioEngine::Impl {
         }
 
         // Invoke optional custom real-time DSP stream (lock-free, zero allocation)
-        if (auto* cb = streamCallback.load(std::memory_order_acquire)) {
+        if (streamCallback.load(std::memory_order_acquire) != nullptr) {
             streamInFlight.store(true, std::memory_order_seq_cst);
             if (auto* cbActive = streamCallback.load(std::memory_order_acquire)) {
                 cbActive(outStereo, frameCount, outputSampleRate,

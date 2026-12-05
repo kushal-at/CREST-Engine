@@ -153,20 +153,34 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Install NDK r26 & CMake
+      - name: Configure Android SDK/NDK & Accept Licenses
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_HOME="$SDK_ROOT"
+          export ANDROID_SDK_ROOT="$SDK_ROOT"
+          mkdir -p "$SDK_ROOT/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n504667f4c0de7af1a06de9f4b1727b84351f2910" > "$SDK_ROOT/licenses/android-sdk-preview-license"
+          SDKMGR="$(command -v sdkmanager || ls "$SDK_ROOT/cmdline-tools"/*/bin/sdkmanager | tail -n 1)"
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" || true
+          fi
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-$(ls -d "$SDK_ROOT/ndk"/* 2>/dev/null | sort -V | tail -n 1)}"
+          if [ -z "$NDK_DIR" ] && [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" "ndk;26.3.11579264"
+            NDK_DIR="$SDK_ROOT/ndk/26.3.11579264"
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
       - name: Build Horizon City Android APK & Native Libs
         run: |
           mkdir -p dist
           TAG="${{ needs.meta.outputs.tag }}"
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
-          export ANDROID_NDK="$ANDROID_NDK_HOME"
           gradle -p android/horizon_city assembleDebug
           cp android/horizon_city/app/build/outputs/apk/debug/app-debug.apk "dist/HorizonCity-${TAG}-android-debug.apk"
           cmake --preset android-arm64-release

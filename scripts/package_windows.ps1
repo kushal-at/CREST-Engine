@@ -11,15 +11,25 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $RepoRoot
 
 function Import-MsvcEnv([string]$BatchName) {
-    $candidates = @(
-        "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\$BatchName",
-        "${env:ProgramFiles}\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\$BatchName",
-        "${env:ProgramFiles}\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\$BatchName",
-        "${env:ProgramFiles}\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\$BatchName"
-    )
+    $candidates = New-Object System.Collections.Generic.List[string]
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path $vswhere) {
+        $vsPaths = & $vswhere -all -products * -property installationPath 2>$null
+        foreach ($vp in $vsPaths) {
+            if ($vp) {
+                $candidates.Add((Join-Path $vp "VC\Auxiliary\Build\$BatchName"))
+            }
+        }
+    }
+    foreach ($root in @("${env:ProgramFiles}\Microsoft Visual Studio", "${env:ProgramFiles(x86)}\Microsoft Visual Studio")) {
+        if (Test-Path $root) {
+            Get-ChildItem -Path $root -Filter $BatchName -Recurse -Depth 4 -ErrorAction SilentlyContinue |
+                ForEach-Object { $candidates.Add($_.FullName) }
+        }
+    }
     $bat = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $bat) {
-        throw "Could not find $BatchName under Visual Studio 2022 installation"
+        throw "Could not find $BatchName under any Visual Studio installation"
     }
     Write-Host "==> Loading MSVC environment: $bat"
     $dump = cmd /c "`"$bat`" >nul && set"
