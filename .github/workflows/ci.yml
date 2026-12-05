@@ -32,7 +32,7 @@ jobs:
         env:
           MATRIX_CAPI_LIB_DIR: ${{ github.workspace }}/build/linux-clang-debug/lib
           MATRIX_CAPI_BIN_DIR: ${{ github.workspace }}/build/linux-clang-debug/bin
-          LD_LIBRARY_PATH: ${{ github.workspace }}/build/linux-clang-debug/bin
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build/linux-clang-debug/lib:${{ github.workspace }}/build/linux-clang-debug/bin
         run: |
           cargo build --workspace
           cargo test --workspace
