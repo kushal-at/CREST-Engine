@@ -28,11 +28,15 @@ jobs:
           cmake --preset linux-clang-debug
           cmake --build --preset linux-clang-debug
           ctest --preset linux-clang-debug --output-on-failure
+      - name: Build non-ASan CAPI library for Rust FFI tests
+        run: |
+          cmake --preset linux-clang-release -DMATRIX_BUILD_TESTS=OFF -DMATRIX_BUILD_BENCHMARKS=OFF
+          cmake --build --preset linux-clang-release --target matrix_capi
       - name: Build and test Rust workspace
         env:
-          MATRIX_CAPI_LIB_DIR: ${{ github.workspace }}/build/linux-clang-debug/lib
-          MATRIX_CAPI_BIN_DIR: ${{ github.workspace }}/build/linux-clang-debug/bin
-          LD_LIBRARY_PATH: ${{ github.workspace }}/build/linux-clang-debug/lib:${{ github.workspace }}/build/linux-clang-debug/bin
+          MATRIX_CAPI_LIB_DIR: ${{ github.workspace }}/build/linux-clang-release/lib
+          MATRIX_CAPI_BIN_DIR: ${{ github.workspace }}/build/linux-clang-release/bin
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build/linux-clang-release/lib:${{ github.workspace }}/build/linux-clang-release/bin
         run: |
           cargo build --workspace
           cargo test --workspace
