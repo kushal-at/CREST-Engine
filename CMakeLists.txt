@@ -127,6 +127,7 @@ if(MATRIX_BUILD_EXAMPLES)
     add_subdirectory(examples/physics_sandbox)
     add_subdirectory(examples/ui_showcase)
     add_subdirectory(examples/horizon_city)
+    add_subdirectory(examples/polygon_drive)
 endif()
 
 if(MATRIX_BUILD_BENCHMARKS)
